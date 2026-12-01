@@ -26,3 +26,33 @@ Cronômetro para apresentações, com painel de controle, tela monitor e avisos.
 3. Escolher e configurar backend gratuito com segurança/limites (sem afetar outros projetos Supabase).
 4. Implementar sala/pairing, sincronização ao vivo e reconexão.
 5. Testes de funcionamento, acessibilidade e PWA offline.
+
+
+## Sincronização remota (beta) — Firebase Realtime Database
+
+O código de integração está no repositório. A conexão só fica ativa após criar um projeto Firebase gratuito e colar sua configuração Web no campo da app (cada dispositivo precisa da configuração). Não é necessário cartão para o plano Spark. A v2 usa salas com código secreto aleatório de 256 bits; não use avisos contendo informações privadas.
+
+### Configuração inicial (uma vez)
+1. Abra https://console.firebase.google.com/ e crie um projeto exclusivo **Timer Palestrante** no plano gratuito Spark.
+2. Adicione um aplicativo Web (ícone </>) e copie o objeto de configuração fornecido.
+3. No menu Build → Realtime Database, crie o banco de dados. Copie o URL `databaseURL` que aparece no console.
+4. Em Realtime Database → Rules, substitua pelas regras abaixo e publique. Elas permitem acesso apenas a salas cujo identificador tem 64 caracteres hexadecimais; o identificador é uma chave secreta compartilhada, portanto não compartilhe links publicamente. Não inclua informações sensíveis nas salas.
+
+```json
+{
+  "rules": {
+    "timerRooms": {
+      "$room": {
+        ".read": "$room.matches(/^[a-f0-9]{64}$/)",
+        ".write": "$room.matches(/^[a-f0-9]{64}$/)",
+        ".validate": "newData.hasChildren(['state', 'updatedAt'])"
+      }
+    }
+  }
+}
+```
+
+5. Na página hospedada, cole o objeto de configuração Web no campo **Configuração Firebase (JSON)** e clique **Salvar configuração**. Depois, clique **Criar sala e link**. No segundo aparelho, cole/salve a mesma configuração e clique **Entrar / reconectar** com o link/código.
+6. Alterações no timer e avisos serão compartilhadas ao vivo. A sala pode ser reutilizada enquanto o link secreto não for exposto.
+
+**Limites/segurança:** plano Spark inclui cota gratuita de Realtime Database (1 GB armazenado e 10 GB/mês downloads conforme documentação Firebase). Se ultrapassar, o serviço pode ser interrompido até o próximo ciclo. Não vincule faturamento/Blaze. Sala usa link secreto como autorização, sem login individual; beta não adequado para informações privadas.
