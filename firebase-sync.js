@@ -7,7 +7,7 @@ const $=id=>document.getElementById(id);
 let db=null,ref=null,connected=false,ignoreRemote=false;
 function status(t){const el=$('remoteStatus');if(el)el.textContent=t}
 function loadConfig(){try{return JSON.parse(localStorage.getItem(cfgKey)||'{}')}catch{return{}}}
-function room(){return localStorage.getItem(roomKey)||new URLSearchParams(location.search).get('room')||''}
+function room(){return new URLSearchParams(location.search).get('room')||localStorage.getItem(roomKey)||''}
 function randomRoom(){const b=new Uint8Array(32);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
 function configReady(c){return c&&c.apiKey&&c.databaseURL&&c.projectId}
 function init(c,r){
