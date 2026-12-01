@@ -57,6 +57,6 @@ O código de integração está no repositório. A conexão só fica ativa após
 
 **Limites/segurança:** plano Spark inclui cota gratuita de Realtime Database (1 GB armazenado e 10 GB/mês downloads conforme documentação Firebase). Se ultrapassar, o serviço pode ser interrompido até o próximo ciclo. Não vincule faturamento/Blaze. Sala usa link secreto como autorização, sem login individual; beta não adequado para informações privadas.
 
-## Ativação da hospedagem GitHub Pages
+## Publicação GitHub Pages
 
-O workflow foi preparado para tentar habilitar Pages automaticamente, mas a integração GitHub conectada não tem permissão para criar o site. É necessário ativar uma vez pelo dono do repositório: abra https://github.com/Regis-Silva91/rea/settings/pages → em **Build and deployment**, selecione **Source: GitHub Actions** e salve. Depois a próxima execução publicará o site. Link esperado: https://regis-silva91.github.io/rea/.
+O proprietário confirmou que **Source = GitHub Actions** já está selecionado nas configurações do repositório. Não é necessário procurar botão Salvar nessa tela. O workflow `.github/workflows/pages.yml` publica automaticamente após um novo push na branch `main`. Endereço esperado: https://regis-silva91.github.io/rea/.
