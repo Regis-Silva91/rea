@@ -35,4 +35,4 @@ function deleteSession(){if(!el.sessions.value)return;const d=sessionsData();del
 function newSession(){session=speakerName='';el.sessionName.value=el.speaker.value='';el.preset.value='20';el.customWrap.classList.add('hidden');total=seconds=1200;running=false;deadline=0;message='';save();render()}
 el.preset.onchange=()=>{el.customWrap.classList.toggle('hidden',el.preset.value!=='custom');resetTimer()};el.customMinutes.onchange=()=>{if(el.preset.value==='custom')resetTimer()};el.normalColor.oninput=el.alertColor.oninput=el.alertMinutes.onchange=()=>{save();render()};window.addEventListener('storage',e=>{if(e.key===K)try{apply(JSON.parse(e.newValue))}catch{}});if(bc)bc.onmessage=e=>apply(e.data);
 try{const saved=JSON.parse(localStorage.getItem(K)||'null');if(saved)apply(saved);else render()}catch{render()}refreshSessions();el.monitorLink.value=location.href.split('?')[0]+'?monitor=1';if(new URLSearchParams(location.search).has('monitor'))monitorMode(true);if('serviceWorker'in navigator)navigator.serviceWorker.register('./service-worker.js').catch(()=>{});
-</script>></body></html>
+</script></body></html>
