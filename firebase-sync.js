@@ -16,7 +16,7 @@ function init(c,r){
  try{
   if(!firebase.apps.length)firebase.initializeApp(c);
   db=firebase.database();ref=db.ref('timerRooms/'+r);
-  ref.on('value',snap=>{const v=snap.val();if(v&&window.applyRemoteTimerState){ignoreRemote=true;window.applyRemoteTimerState(v.state);ignoreRemote=false;status('Conectado • sala sincronizada');}},err=>status('Falha de acesso: '+err.message));
+  ref.on('value',snap=>{const v=snap.val();if(v&&window.applyRemoteTimerState){ignoreRemote=true;window.applyRemoteTimerState(v.state);ignoreRemote=false;status('Conectado • sala sincronizada')}else if(!v&&window.getTimerState){ref.set({state:window.getTimerState(),updatedAt:Date.now()}).catch(e=>status('Erro inicial: '+e.message));}},err=>status('Falha de acesso: '+err.message));
   db.ref('.info/connected').on('value',s=>{connected=!!s.val();status(connected?'Online • sincronização ativa':'Reconectando…')});
   return true
  }catch(e){status('Erro Firebase: '+e.message);return false}
