@@ -1,47 +1,108 @@
-/* Remote sync for Timer do Palestrante v2. Firebase RTDB MVP.
+/* Remote sync for Timer do Palestrante v2. Firebase Realtime Database.
  * Room IDs are high-entropy bearer secrets. Do not store sensitive content in rooms.
  */
 (function(){
+'use strict';
 const cfgKey='speakerTimer_firebase_config_v1', roomKey='speakerTimer_room_v1';
 const $=id=>document.getElementById(id);
-let db=null,ref=null,connected=false,ignoreRemote=false;
+let db=null,ref=null,connected=false,ignoreRemote=false,readyToPublish=false;
+let activeRoom='',connectionRef=null;
 function status(t){const el=$('remoteStatus');if(el)el.textContent=t}
 function loadConfig(){try{return JSON.parse(localStorage.getItem(cfgKey)||'{}')}catch{return{}}}
 function room(){return new URLSearchParams(location.search).get('room')||localStorage.getItem(roomKey)||''}
 function randomRoom(){const b=new Uint8Array(32);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
-function configReady(c){return c&&c.apiKey&&c.databaseURL&&c.projectId}
-function init(c,r){
+function validRoom(r){return typeof r==='string'&&/^[a-f0-9]{64}$/.test(r)}
+function configReady(c){return !!(c&&c.apiKey&&c.databaseURL&&c.projectId)}
+function shareUrl(r){const u=new URL(location.href);u.searchParams.delete('monitor');u.searchParams.set('room',r);return u.toString()}
+function init(c,r,createIfMissing){
  if(!configReady(c)){status('Configure o Firebase primeiro.');return false}
- if(!window.firebase){status('SDK Firebase não carregou; verifique internet.');return false}
+ if(!validRoom(r)){status('Código de sala inválido.');return false}
+ if(!window.firebase){status('SDK Firebase não carregou; verifique a conexão com a internet.');return false}
  try{
   if(!firebase.apps.length)firebase.initializeApp(c);
-  db=firebase.database();ref=db.ref('timerRooms/'+r);
-  ref.on('value',snap=>{const v=snap.val();if(v&&window.applyRemoteTimerState){ignoreRemote=true;window.applyRemoteTimerState(v.state);ignoreRemote=false;status('Conectado • sala sincronizada')}else if(!v&&window.getTimerState){ref.set({state:window.getTimerState(),updatedAt:Date.now()}).catch(e=>status('Erro inicial: '+e.message));}},err=>status('Falha de acesso: '+err.message));
-  db.ref('.info/connected').on('value',s=>{connected=!!s.val();status(connected?'Online • sincronização ativa':'Reconectando…')});
-  return true
+  else if(firebase.app().options.projectId!==c.projectId){status('Esta página já está conectada a outro projeto Firebase. Recarregue a página para trocar o projeto.');return false}
+  db=firebase.database();
+  if(ref)ref.off();
+  if(connectionRef)connectionRef.off();
+  ref=db.ref('timerRooms/'+r);
+  activeRoom=r;readyToPublish=false;connected=false;
+  ref.on('value',snap=>{
+   const v=snap.val();
+   if(v&&v.state){
+    ignoreRemote=true;
+    try{window.applyRemoteTimerState?.(v.state)}finally{ignoreRemote=false}
+    readyToPublish=true;
+    status(connected?'Online • sala sincronizada':'Sala sincronizada • conectando…');
+   }else if(createIfMissing&&window.getTimerState){
+    ref.set({state:window.getTimerState(),updatedAt:Date.now()})
+      .then(()=>status('Sala criada. Sincronizando dispositivos…'))
+      .catch(e=>status('Não foi possível criar a sala: '+e.message));
+   }else{
+    status('Sala ainda não encontrada. Confira o link ou crie uma nova sala no painel principal.');
+   }
+  },err=>{readyToPublish=false;status('Falha de acesso ao Firebase: '+err.message)});
+  connectionRef=db.ref('.info/connected');
+  connectionRef.on('value',s=>{
+   connected=!!s.val();
+   if(connected&&readyToPublish)status('Online • sincronização ativa');
+   else if(!connected)status('Sem conexão • tentando reconectar…');
+  });
+  return true;
  }catch(e){status('Erro Firebase: '+e.message);return false}
+}
+function persistRoom(r){
+ localStorage.setItem(roomKey,r);
+ const code=$('roomCode'),share=$('roomShare');
+ if(code)code.value=r;
+ if(share)share.value=shareUrl(r);
 }
 window.remoteTimerSync={
  setup(){
-  const c=loadConfig();$('firebaseConfig').value=JSON.stringify(c,null,2);
-  const r=room();$('roomCode').value=r;
-  if(r&&configReady(c))init(c,r);
+  const c=loadConfig(),r=room();
+  const config=$('firebaseConfig');if(config)config.value=JSON.stringify(c,null,2);
+  if(r){
+   persistRoom(r);
+   if(configReady(c))init(c,r,false);
+   else status('Sala identificada. Salve a configuração Firebase para conectar este dispositivo.');
+  }
  },
  saveConfig(){
-  try{const c=JSON.parse($('firebaseConfig').value);if(!configReady(c))throw new Error('Config incompleta: apiKey, databaseURL e projectId são obrigatórios.');localStorage.setItem(cfgKey,JSON.stringify(c));status('Configuração guardada neste dispositivo.');}catch(e){status('Config inválida: '+e.message)}
+  try{
+   const c=JSON.parse($('firebaseConfig').value);
+   if(!configReady(c))throw new Error('Faltam apiKey, databaseURL ou projectId.');
+   new URL(c.databaseURL);
+   localStorage.setItem(cfgKey,JSON.stringify(c));
+   status('Configuração salva neste dispositivo. Agora crie uma sala ou entre com um link.');
+  }catch(e){status('Configuração inválida: '+e.message)}
  },
  createRoom(){
-  const r=randomRoom();localStorage.setItem(roomKey,r);$('roomCode').value=r;
-  const c=loadConfig();if(init(c,r)){const url=new URL(location.href);url.searchParams.set('room',r);$('roomShare').value=url.toString();status('Sala criada. Copie o link para outro aparelho.')}
+  const c=loadConfig();
+  if(!configReady(c)){status('Cole e salve primeiro a configuração Firebase.');return}
+  const r=randomRoom();persistRoom(r);
+  if(init(c,r,true))status('Preparando uma nova sala segura…');
  },
  joinRoom(){
-  const r=$('roomCode').value.trim();if(r.length<40){status('Código/link da sala inválido.');return}
-  const parsed=(()=>{try{return new URL(r)}catch{return null}})();const key=parsed?parsed.searchParams.get('room'):r;
-  if(!key||key.length<40){status('Link/código inválido.');return}
-  localStorage.setItem(roomKey,key);const c=loadConfig();if(init(c,key)){const url=new URL(location.href);url.searchParams.set('room',key);$('roomShare').value=url.toString();status('Entrou na sala.')}
+  const raw=$('roomCode').value.trim();
+  const parsed=(()=>{try{return new URL(raw)}catch{return null}})();
+  const r=parsed?parsed.searchParams.get('room'):raw;
+  if(!validRoom(r)){status('Código/link inválido. Use o link completo ou o código de 64 caracteres.');return}
+  const c=loadConfig();
+  if(!configReady(c)){status('Salve primeiro a configuração Firebase neste dispositivo.');return}
+  persistRoom(r);
+  if(init(c,r,false))status('Conectando à sala…');
  },
- publish(s){if(ref&&!ignoreRemote&&connected)ref.set({state:s,updatedAt:Date.now()}).catch(e=>status('Erro de envio: '+e.message))},
- copy(){navigator.clipboard?.writeText($('roomShare').value).then(()=>status('Link copiado!')).catch(()=>status('Selecione e copie o link.'))}
+ publish(s){
+  if(ref&&connected&&readyToPublish&&!ignoreRemote){
+   ref.set({state:s,updatedAt:Date.now()}).catch(e=>status('Erro ao enviar atualização: '+e.message));
+  }
+ },
+ copy(){
+  const value=$('roomShare').value;
+  if(!value){status('Crie ou entre em uma sala antes de copiar o link.');return}
+  navigator.clipboard?.writeText(value)
+   .then(()=>status('Link da sala copiado!'))
+   .catch(()=>{const el=$('roomShare');el.select();status('Link selecionado. Use Ctrl+C para copiar.')});
+ }
 };
 window.remoteTimerSync.setup();
 })();
