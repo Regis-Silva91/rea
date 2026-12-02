@@ -26,7 +26,7 @@ function adjust(n){seconds=Math.max(0,seconds+n);if(running)deadline=Date.now()+
 function send(t){message=t;save();render()}function sendCustom(){const t=el.custom.value.trim();if(t)send(t);el.custom.value=''}
 function monitorMode(v){document.body.classList.toggle('monitor',v);el.tabControl.classList.toggle('selected',!v);el.tabMonitor.classList.toggle('selected',v);render()}
 function fullScreen(){document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.()}
-function openMonitor(){window.open(location.href.split('?')[0]+'?monitor=1','timer-monitor')}
+function openMonitor(){const u=new URL(location.href);u.searchParams.set('monitor','1');window.open(u.toString(),'timer-monitor')}
 function copyLink(){el.monitorLink.select();navigator.clipboard?.writeText(el.monitorLink.value).then(()=>el.sync.textContent='Link copiado!').catch(()=>el.sync.textContent='Copie o link selecionado.')}
 function sessionsData(){try{return JSON.parse(localStorage.getItem(SK)||'{}')}catch{return{}}}
 function refreshSessions(){const d=sessionsData();el.sessions.innerHTML='<option value="">Sessões salvas…</option>'+Object.keys(d).map(k=>'<option>'+k.replace(/[<>&]/g,'')+'</option>').join('')}
