@@ -18,7 +18,7 @@ Cronômetro para apresentações, com painel de controle, tela monitor e avisos.
 - Há workflow GitHub Pages em `.github/workflows/pages.yml`; publicação depende da configuração/ativação do Pages no repositório e confirmação de uma execução.
 
 ## Sincronização entre dispositivos
-**Ainda não implementada.** A sincronização atual é apenas entre abas do mesmo navegador e armazenamento local. Para controle ao vivo entre computadores/celulares, precisamos de um serviço remoto (backend/realtime) e configuração de credenciais. Não incluir credenciais secretas no código público.
+A integração beta com Firebase Realtime Database está implementada em `firebase-sync.js`. Ela permite compartilhar o estado do cronômetro e avisos entre dispositivos por uma sala identificada por um código aleatório de 256 bits. A ativação depende de criar um projeto Firebase, criar o Realtime Database e salvar a configuração Web em cada dispositivo. A sincronização ainda precisa ser validada com uma sala real após a configuração. Não inclua informações privadas nos avisos.
 
 ## Próximas etapas
 1. Confirmar hospedagem HTTPS gratuita e publicação v2.
