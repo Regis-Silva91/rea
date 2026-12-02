@@ -1,0 +1,11 @@
+{
+  "rules": {
+    "timerRooms": {
+      "$room": {
+        ".read": "$room.matches(/^[a-f0-9]{64}$/)",
+        ".write": "$room.matches(/^[a-f0-9]{64}$/)",
+        ".validate": "newData.hasChildren(['state', 'updatedAt'])"
+      }
+    }
+  }
+}
