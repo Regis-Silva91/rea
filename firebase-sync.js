@@ -4,11 +4,12 @@
 (function(){
 'use strict';
 const cfgKey='speakerTimer_firebase_config_v1', roomKey='speakerTimer_room_v1';
+const FIREBASE_CONFIG={"apiKey":"AIzaSyDUaOfW2_IvhbyFJdqUnurFzg6Un7eJ55E","authDomain":"timer-do-palestrante.firebaseapp.com","databaseURL":"https://timer-do-palestrante-default-rtdb.firebaseio.com","projectId":"timer-do-palestrante","storageBucket":"timer-do-palestrante.firebasestorage.app","messagingSenderId":"800417788959","appId":"1:800417788959:web:6a2a998437a621f9f7112a"};
 const $=id=>document.getElementById(id);
 let db=null,ref=null,connected=false,ignoreRemote=false,readyToPublish=false;
 let activeRoom='',connectionRef=null;
 function status(t){const el=$('remoteStatus');if(el)el.textContent=t}
-function loadConfig(){try{return JSON.parse(localStorage.getItem(cfgKey)||'{}')}catch{return{}}}
+function loadConfig(){try{const saved=JSON.parse(localStorage.getItem(cfgKey)||'null');return configReady(saved)?saved:FIREBASE_CONFIG}catch{return FIREBASE_CONFIG}}
 function room(){return new URLSearchParams(location.search).get('room')||localStorage.getItem(roomKey)||''}
 function randomRoom(){const b=new Uint8Array(32);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
 function validRoom(r){return typeof r==='string'&&/^[a-f0-9]{64}$/.test(r)}
