@@ -4,9 +4,9 @@
       "$room": {
         ".read": "$room.matches(/^[a-f0-9]{64}$/)",
         ".write": "$room.matches(/^[a-f0-9]{64}$/)",
-        ".validate": "newData.hasChildren(['state', 'updatedAt']) && newData.numChildren() == 2",
+        ".validate": "newData.hasChildren(['state', 'updatedAt'])",
         "state": {
-          ".validate": "newData.hasChildren(['seconds', 'total', 'running', 'deadline', 'message', 'normal', 'alert', 'alertMinutes', 'alertFired', 'session', 'speakerName']) && newData.numChildren() == 11",
+          ".validate": "newData.hasChildren(['seconds', 'total', 'running', 'deadline', 'message', 'normal', 'alert', 'alertMinutes', 'alertFired', 'session', 'speakerName'])",
           "seconds": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 31536000" },
           "total": { ".validate": "newData.isNumber() && newData.val() >= 60 && newData.val() <= 31536000" },
           "running": { ".validate": "newData.isBoolean()" },
