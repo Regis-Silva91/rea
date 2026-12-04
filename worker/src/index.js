@@ -3,15 +3,16 @@ const DAY=86400000;
 const PAID_EVENTS=new Set(["purchase_approved","subscription_renewed","subscription_late_recovered"]);
 const REVOKE_EVENTS=new Set(["refund","chargeback"]);
 const norm=x=>String(x||"").trim().toLowerCase();
-const isActive=(v,now=Date.now())=>!!(v&&Number(v.expiresAt)>now);
+const isActive=(v,now=Date.now())=>!!(v&&v.active===true&&Number(v.expiresAt)>now);
 function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   const previous={...old};
   const expiresAt=Number(previous.expiresAt)||0;
+  const hasPaidAccess=previous.active===true&&expiresAt>now;
   if(REVOKE_EVENTS.has(event)) return {...previous,active:false,updatedAt:new Date(now).toISOString(),billingStatus:event,reason:event,lastOrderId:orderId};
-  if(event==="subscription_canceled") return {...previous,active:expiresAt>now,cancelAtPeriodEnd:true,billingStatus:"canceled_at_period_end",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
-  if(event==="subscription_paused") return {...previous,active:expiresAt>now,billingStatus:"paused",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
-  if(event==="subscription_late"||event==="subscription_renewal_refused") return {...previous,active:expiresAt>now,billingStatus:"payment_issue",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
-  if(event==="subscription_resumed") return {...previous,active:expiresAt>now,cancelAtPeriodEnd:false,billingStatus:expiresAt>now?"active":"expired",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(event==="subscription_canceled") return {...previous,active:hasPaidAccess,cancelAtPeriodEnd:true,billingStatus:"canceled_at_period_end",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(event==="subscription_paused") return {...previous,active:hasPaidAccess,billingStatus:"paused",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(event==="subscription_late"||event==="subscription_renewal_refused") return {...previous,active:hasPaidAccess,billingStatus:"payment_issue",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(event==="subscription_resumed") return {...previous,active:hasPaidAccess,cancelAtPeriodEnd:false,billingStatus:hasPaidAccess?"active":"expired",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
   if(PAID_EVENTS.has(event)){
     if(!plan) throw new Error("Unrecognized Cakto product ID");
     const start=Math.max(now,expiresAt);
