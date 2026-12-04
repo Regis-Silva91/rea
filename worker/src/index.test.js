@@ -47,7 +47,13 @@ test("assinatura HMAC e comparação constante aceitam assinatura correta",async
 test("evento pago com produto desconhecido falha em vez de liberar Premium",()=>{
  assert.throws(()=>transitionEntitlement({},"purchase_approved",null,now,"o8"),/Unrecognized/);
 });
-test("isActive exige vencimento futuro",()=>{
+test("isActive exige Premium ativo e vencimento futuro",()=>{
  assert.equal(isActive({active:true,expiresAt:now+1},now),true);
  assert.equal(isActive({active:true,expiresAt:now},now),false);
+ assert.equal(isActive({active:false,expiresAt:now+DAY},now),false);
+});
+test("evento não pago não reativa acesso revogado por reembolso",()=>{
+ const refunded={active:false,plan:"monthly",expiresAt:now+20*DAY,billingStatus:"refund"};
+ const v=transitionEntitlement(refunded,"subscription_canceled","monthly",now,"o9");
+ assert.equal(v.active,false);
 });
