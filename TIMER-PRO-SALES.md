@@ -45,3 +45,9 @@ O workflow `.github/workflows/timer-pro-check.yml` valida a sintaxe do Worker e 
 
 ## Testes automatizados
 O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement e assinatura HMAC. A execução do GitHub Actions no commit atual concluiu com sucesso. Esses testes são unitários: não simulam uma compra real, nem substituem a validação de webhooks com a Cakto e gravação no Firebase.
+
+## Correções de segurança e integração (4 dez 2026)
+- Corrigida a consulta de `checkoutIntents`: a chamada agora envia o token OAuth da service account ao Realtime Database. Sem isso, as regras autenticadas do Firebase rejeitariam a leitura.
+- Removido o fallback que reaproveitava o plano antigo quando um evento pago chegava com ID de produto desconhecido. Eventos de pagamento agora falham fechados e não podem estender um Premium com base em uma compra não identificada.
+- A resposta pública de erro do webhook não expõe detalhes internos de Firebase/autorização; o detalhe fica apenas no log do Worker.
+- Essas correções ainda dependem de CI e de teste integrado com um projeto Firebase/conta Cakto de teste. Não equivalem a uma compra real validada.
