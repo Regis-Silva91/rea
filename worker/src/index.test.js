@@ -48,6 +48,6 @@ test("evento pago com produto desconhecido falha em vez de liberar Premium",()=>
  assert.throws(()=>transitionEntitlement({},"purchase_approved",null,now,"o8"),/Unrecognized/);
 });
 test("isActive exige vencimento futuro",()=>{
- assert.equal(isActive({active:true,expiresAt:now+1}),true);
- assert.equal(isActive({active:true,expiresAt:now}),false);
+ assert.equal(isActive({active:true,expiresAt:now+1},now),true);
+ assert.equal(isActive({active:true,expiresAt:now},now),false);
 });
