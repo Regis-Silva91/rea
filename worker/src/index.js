@@ -45,7 +45,7 @@ async function db(e,t,path,opt={}){
 }
 async function findIntent(e,t,email){
   const url=e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+'/checkoutIntents.json?orderBy=%22email%22&equalTo='+encodeURIComponent(JSON.stringify(email))+'&access_token='+encodeURIComponent(t);
-  const r=await fetch(url);
+  const r=await fetch(url+"&access_token="+encodeURIComponent(t));
   if(!r.ok)throw Error("Firebase intent lookup failed: "+r.status);
   return r.json();
 }
@@ -60,7 +60,9 @@ async function processOrder(event,d,e){
   const uid=found[0],pid=d.product?.id?String(d.product.id):"";
   let plan=pid===e.CAKTO_MONTHLY_PRODUCT_ID?"monthly":pid===e.CAKTO_YEARLY_PRODUCT_ID?"yearly":null;
   const path="entitlements/"+encodeURIComponent(uid),old=await db(e,token,path)||{};
-  if(!plan&&old.plan)plan=old.plan;
+  // Paid events must identify an explicitly configured product. Never infer a paid plan
+  // from an older entitlement: an unknown product must fail closed.
+  if(PAID_EVENTS.has(event)&&!plan)throw Error("Unrecognized Cakto product ID");
   if(PAID_EVENTS.has(event)&&d.status!=="paid"){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
   const value=transitionEntitlement(old,event,plan,Date.now(),d.id);
   if(!value){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
@@ -82,5 +84,9 @@ export default {async fetch(req,env){
     const items=Array.isArray(p.data)?p.data:[p.data];
     for(const d of items)await processOrder(p.event,d,env);
     return json({received:true});
-  }catch(err){return json({error:"processing_failed",detail:String(err.message||err)},500);}
+  }catch(err){
+    // Keep internal Firebase/auth details out of the public webhook response.
+    console.error("Timer Pro webhook processing failed:",String(err.message||err));
+    return json({error:"processing_failed"},500);
+  }
 }};
