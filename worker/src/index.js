@@ -45,8 +45,9 @@ async function db(e,t,path,opt={}){
   return r.json();
 }
 async function findIntent(e,t,email){
-  const url=e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+'/checkoutIntents.json?orderBy=%22email%22&equalTo='+encodeURIComponent(JSON.stringify(email))+'&access_token='+encodeURIComponent(t);
-  const r=await fetch(url+"&access_token="+encodeURIComponent(t));
+  const base=e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+"/checkoutIntents.json";
+  const query=new URLSearchParams({orderBy:JSON.stringify("email"),equalTo:JSON.stringify(email),access_token:t});
+  const r=await fetch(base+"?"+query.toString());
   if(!r.ok)throw Error("Firebase intent lookup failed: "+r.status);
   return r.json();
 }
