@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {transitionEntitlement,isActive,hmacHex,constantTimeEqual} from "./index.js";
+const DAY=86400000, now=Date.UTC(2026,11,4);
+test("compra aprovada libera 30 dias no plano mensal",()=>{
+ const v=transitionEntitlement({},"purchase_approved","monthly",now,"o1");
+ assert.equal(v.active,true);assert.equal(v.plan,"monthly");assert.equal(v.expiresAt,now+30*DAY);
+});
+test("renovação estende a partir do vencimento existente",()=>{
+ const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+5*DAY},"subscription_renewed","monthly",now,"o2");
+ assert.equal(v.expiresAt,now+35*DAY);
+});
+test("cancelamento preserva acesso até o fim do período pago",()=>{
+ const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+10*DAY},"subscription_canceled","monthly",now,"o3");
+ assert.equal(v.active,true);assert.equal(v.cancelAtPeriodEnd,true);assert.equal(v.expiresAt,now+10*DAY);
+});
+test("cancelamento não reativa assinatura já vencida",()=>{
+ const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now-1},"subscription_canceled","monthly",now,"o4");
+ assert.equal(v.active,false);
+});
+test("retomada remove cancelamento programado sem inventar novo período",()=>{
+ const v=transitionEntitlement({active:true,plan:"yearly",expiresAt:now+20*DAY,cancelAtPeriodEnd:true},"subscription_resumed","yearly",now,"o5");
+ assert.equal(v.active,true);assert.equal(v.cancelAtPeriodEnd,false);assert.equal(v.expiresAt,now+20*DAY);
+});
+test("reembolso revoga imediatamente",()=>{
+ const v=transitionEntitlement({active:true,plan:"yearly",expiresAt:now+100*DAY},"refund","yearly",now,"o6");
+ assert.equal(v.active,false);assert.equal(v.billingStatus,"refund");
+});
+test("chargeback revoga imediatamente",()=>{
+ const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+20*DAY},"chargeback","monthly",now,"o7");
+ assert.equal(v.active,false);assert.equal(v.billingStatus,"chargeback");
+});
+test("atraso e recusa mantêm acesso apenas até a expiração já paga",()=>{
+ const old={active:true,plan:"monthly",expiresAt:now+2*DAY};
+ assert.equal(transitionEntitlement(old,"subscription_late","monthly",now).active,true);
+ assert.equal(transitionEntitlement(old,"subscription_renewal_refused","monthly",now).expiresAt,old.expiresAt);
+ assert.equal(transitionEntitlement(old,"subscription_late","monthly",now+3*DAY).active,false);
+});
+test("solicitação de reembolso não revoga antes da confirmação",()=>{
+ assert.equal(transitionEntitlement({active:true,expiresAt:now+DAY},"refund_requested","monthly",now),null);
+});
+test("assinatura HMAC e comparação constante aceitam assinatura correta",async()=>{
+ const digest=await hmacHex("segredo","timestamp.corpo");
+ assert.equal(constantTimeEqual("v1="+digest,"v1="+digest),true);
+ assert.equal(constantTimeEqual("v1="+digest,"v1="+"0".repeat(64)),false);
+});
+test("evento pago com produto desconhecido falha em vez de liberar Premium",()=>{
+ assert.throws(()=>transitionEntitlement({},"purchase_approved",null,now,"o8"),/Unrecognized/);
+});
+test("isActive exige vencimento futuro",()=>{
+ assert.equal(isActive({active:true,expiresAt:now+1}),true);
+ assert.equal(isActive({active:true,expiresAt:now}),false);
+});
