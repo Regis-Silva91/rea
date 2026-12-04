@@ -4,7 +4,22 @@
       "$room": {
         ".read": "$room.matches(/^[a-f0-9]{64}$/)",
         ".write": "$room.matches(/^[a-f0-9]{64}$/)",
-        ".validate": "newData.hasChildren(['state', 'updatedAt'])"
+        ".validate": "newData.hasChildren(['state', 'updatedAt']) && newData.numChildren() == 2",
+        "state": {
+          ".validate": "newData.hasChildren(['seconds', 'total', 'running', 'deadline', 'message', 'normal', 'alert', 'alertMinutes', 'alertFired', 'session', 'speakerName']) && newData.numChildren() == 11",
+          "seconds": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 31536000" },
+          "total": { ".validate": "newData.isNumber() && newData.val() >= 60 && newData.val() <= 31536000" },
+          "running": { ".validate": "newData.isBoolean()" },
+          "deadline": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "message": { ".validate": "newData.isString() && newData.val().length <= 500" },
+          "normal": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)" },
+          "alert": { ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)" },
+          "alertMinutes": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 60" },
+          "alertFired": { ".validate": "newData.isBoolean()" },
+          "session": { ".validate": "newData.isString() && newData.val().length <= 120" },
+          "speakerName": { ".validate": "newData.isString() && newData.val().length <= 120" }
+        },
+        "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" }
       }
     }
   }
