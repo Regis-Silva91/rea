@@ -51,3 +51,7 @@ O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement 
 - Removido o fallback que reaproveitava o plano antigo quando um evento pago chegava com ID de produto desconhecido. Eventos de pagamento agora falham fechados e não podem estender um Premium com base em uma compra não identificada.
 - A resposta pública de erro do webhook não expõe detalhes internos de Firebase/autorização; o detalhe fica apenas no log do Worker.
 - Essas correções ainda dependem de CI e de teste integrado com um projeto Firebase/conta Cakto de teste. Não equivalem a uma compra real validada.
+
+- Nova revisão encontrou também um risco de ordem de eventos: notificações não pagas de cancelamento/atraso/pausa poderiam reativar um registro que já havia sido revogado. Agora esses eventos preservam o estado revogado; a função `isActive` também exige `active === true`, além de vencimento futuro.
+- Foram adicionados testes para esses casos. A execução GitHub Actions #9 passou (checagem de sintaxe, página de conta e testes de webhook/entitlement).
+- A documentação oficial atual da Cakto confirma o formato do pedido, `product.id`, `customer.email`, HMAC e os eventos de assinatura. Ela também confirma que os payloads de teste são exemplos fixos e não representam uma compra real. Ainda precisamos comparar uma entrega de teste da sua conta e confirmar a forma de datas/ciclo da assinatura antes de fechar o prazo de acesso.
