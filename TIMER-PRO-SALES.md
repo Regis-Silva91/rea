@@ -8,17 +8,28 @@
 - Planos: mensal R$ 19,90; anual R$ 197,00.
 - Sem Supabase, Stripe ou serviços pagos.
 
-## Ativação necessária
-1. Habilitar Email/Senha em Firebase Authentication.
-2. Criar regras para checkoutIntents e entitlements sem alterar timerRooms.
-3. Criar Worker timer-pro e vincular KV EVENTS.
-4. Configurar secrets no Worker (não versionar): segredo Cakto e credencial service account Firebase.
-5. Configurar os IDs reais dos produtos mensal/anual.
-6. Assinar os eventos purchase_approved, subscription_renewed, subscription_late, subscription_late_recovered, subscription_canceled, subscription_paused, subscription_resumed, subscription_renewal_refused, refund e chargeback.
-7. Validar payload real e realizar testes antes de liberar vendas.
+## Página de conta criada
+- `conta.html` foi adicionada nesta branch isolada.
+- Cadastro por e-mail/senha, login, redefinição de senha e confirmação de e-mail.
+- Consulta de entitlement Premium por UID.
+- Cria checkout intent para usuário com e-mail confirmado.
+- Não há checkout ativo e a página informa que o pagamento está desativado.
+- A página não foi integrada ao cronômetro publicado e não está acessível pela versão principal até merge/deploy.
 
-## Estado
-Esta branch é isolada da versão publicada. O Worker é um esqueleto inicial e NÃO está pronto para produção. A associação email/UID, regras do Firebase, cálculo de vigência, eventos de cancelamento e idempotência precisam ser validados com payloads reais. O código falha fechado quando não encontra conta ou produto correspondente. Não publique checkout até finalizar testes de segurança e fluxo completo.
+## Ativação necessária no painel
+1. Firebase Console → projeto `timer-do-palestrante` → Authentication → Sign-in method → Email/Password → Enable → Save.
+2. Criar credencial de serviço no Google Cloud/Firebase para o Worker; guardar JSON localmente e cadastrar os campos como secrets no Cloudflare (nunca commitar nem enviar no chat).
+3. Criar namespace KV e substituir o ID placeholder em `worker/wrangler.toml`.
+4. Configurar secrets do Worker: segredo Cakto, e-mail da service account, chave privada, URL RTDB e IDs dos produtos mensal/anual.
+5. Criar produtos/assinaturas e copiar os IDs reais e URLs de checkout da Cakto.
+6. Configurar as regras do RTDB somente depois de comparar o ruleset completo atual. Não aplicar `firebase-sales-rules.json` sem validação final.
+7. Assinar eventos e validar payloads reais, renovação, cancelamento, atraso, recuperação, reembolso e chargeback.
 
-## Próxima etapa
-Construir a tela de cadastro/login e o bloqueio Premium no app, sem alterar o cronômetro atual. Revisar o Worker e testar todos os eventos.
+## Estado e limitações
+A branch é isolada da versão publicada. Não houve deploy nem alteração do cronômetro principal. O Worker ainda é um protótipo e NÃO está pronto para produção: cálculo de período, cancelamento, atraso, reativação, associação de compra/usuário e idempotência exigem revisão e testes com payloads oficiais reais. O código não deve liberar Premium com evento de teste ou produto desconhecido. Não publique checkout até a bateria de testes passar.
+
+## Testes automatizados
+O workflow `.github/workflows/timer-pro-check.yml` valida a sintaxe do Worker e do JavaScript da página de conta. Isso não substitui testes de integração com Firebase/Cakto.
+
+## Preservação
+`index.html`, `firebase-sync.js` e o deploy Pages da branch `main` permanecem intocados.
