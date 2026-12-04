@@ -26,10 +26,22 @@
 7. Assinar eventos e validar payloads reais, renovação, cancelamento, atraso, recuperação, reembolso e chargeback.
 
 ## Estado e limitações
-A branch é isolada da versão publicada. Não houve deploy nem alteração do cronômetro principal. O Worker ainda é um protótipo e NÃO está pronto para produção: cálculo de período, cancelamento, atraso, reativação, associação de compra/usuário e idempotência exigem revisão e testes com payloads oficiais reais. O código não deve liberar Premium com evento de teste ou produto desconhecido. Não publique checkout até a bateria de testes passar.
+A branch é isolada da versão publicada. Não houve deploy nem alteração do cronômetro principal. O Worker continua em protótipo e NÃO está pronto para produção: ainda faltam integração com Firebase/Cakto, validação de payloads reais, revisão da associação compra/usuário, concorrência/idempotência e confirmação do cálculo de período com os produtos reais. O código não deve liberar Premium com produto desconhecido. Não publique checkout até a bateria de testes de integração passar.
 
 ## Testes automatizados
 O workflow `.github/workflows/timer-pro-check.yml` valida a sintaxe do Worker e do JavaScript da página de conta. Isso não substitui testes de integração com Firebase/Cakto.
 
 ## Preservação
 `index.html`, `firebase-sync.js` e o deploy Pages da branch `main` permanecem intocados.
+
+
+## Regras de ciclo de assinatura implementadas na branch
+- `subscription_canceled`: marca cancelamento ao fim do período e mantém o acesso até `expiresAt`; não apaga dias já pagos.
+- `subscription_resumed`: remove o cancelamento programado, sem acrescentar dias que não foram pagos.
+- `subscription_late` e `subscription_renewal_refused`: mantêm o acesso somente até o vencimento já registrado.
+- `refund` e `chargeback`: revogam o Premium imediatamente.
+- `refund_requested`: não revoga sozinho; aguarda confirmação de reembolso.
+- `purchase_approved`, `subscription_renewed` e `subscription_late_recovered`: estendem o período somente quando o status recebido é `paid` e o ID do produto corresponde a um plano cadastrado.
+
+## Testes automatizados
+O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement e assinatura HMAC. A execução do GitHub Actions no commit atual concluiu com sucesso. Esses testes são unitários: não simulam uma compra real, nem substituem a validação de webhooks com a Cakto e gravação no Firebase.
