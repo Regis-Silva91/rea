@@ -1,9 +1,87 @@
 const json=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{"content-type":"application/json"}});
-async function hmacHex(secret,message){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);const b=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(message));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
-function b64(v){return btoa(String.fromCharCode(...new TextEncoder().encode(v))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_")}
-async function firebaseToken(e){const n=Math.floor(Date.now()/1000),h=b64(JSON.stringify({alg:"RS256",typ:"JWT"})),c=b64(JSON.stringify({iss:e.FIREBASE_SERVICE_ACCOUNT_EMAIL,scope:"https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",aud:"https://oauth2.googleapis.com/token",iat:n,exp:n+3600})),p=e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\s/g,""),der=Uint8Array.from(atob(p),x=>x.charCodeAt(0)),key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]),input=h+"."+c,sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(input)),jwt=input+"."+btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_"),r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:jwt})});if(!r.ok)throw Error("Firebase service authorization failed");return(await r.json()).access_token}
-async function db(e,t,path,opt={}){const r=await fetch(e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t),opt);if(!r.ok)throw Error("Firebase database request failed: "+r.status);return r.json()}
-async function findIntent(e,t,email){const url=e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+'/checkoutIntents.json?orderBy=%22email%22&equalTo='+encodeURIComponent(JSON.stringify(email))+'&access_token='+encodeURIComponent(t),r=await fetch(url);if(!r.ok)throw Error("Firebase intent lookup failed: "+r.status);return r.json()}
+const DAY=86400000;
+const PAID_EVENTS=new Set(["purchase_approved","subscription_renewed","subscription_late_recovered"]);
+const REVOKE_EVENTS=new Set(["refund","chargeback"]);
+const STATUS_EVENTS=new Set(["subscription_canceled","subscription_paused","subscription_late","subscription_renewal_refused","subscription_resumed"]);
 const norm=x=>String(x||"").trim().toLowerCase();
-async function processOrder(event,d,e){if(!d?.id||!d.customer?.email||!d.product?.id)return;const key=String(d.id)+":"+event;if(await e.EVENTS.get(key))return;const email=norm(d.customer.email),token=await firebaseToken(e),intents=await findIntent(e,token,email),found=Object.entries(intents||{}).find(([,v])=>norm(v?.email)===email);if(!found)throw Error("No registered account matches the paid email");const uid=found[0],pid=String(d.product.id),plan=pid===e.CAKTO_MONTHLY_PRODUCT_ID?"monthly":pid===e.CAKTO_YEARLY_PRODUCT_ID?"yearly":null;if(!plan)throw Error("Unrecognized Cakto product ID");const path="entitlements/"+encodeURIComponent(uid),old=await db(e,token,path)||{},revoke=["refund","chargeback","subscription_canceled","subscription_late","subscription_renewal_refused","subscription_paused"].includes(event);let value;if(revoke)value={active:false,plan:old.plan||plan,expiresAt:old.expiresAt||0,updatedAt:new Date().toISOString(),reason:event,lastOrderId:d.id};else if(["purchase_approved","subscription_renewed","subscription_late_recovered"].includes(event)&&d.status==="paid"){const start=Math.max(Date.now(),Number(old.expiresAt)||0);value={active:true,plan,expiresAt:start+(plan==="yearly"?365:30)*86400000,updatedAt:new Date().toISOString(),reason:event,lastOrderId:d.id}}else{await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return}await db(e,token,path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(value)});await e.EVENTS.put(key,"processed",{expirationTtl:34560000})}
-export default{async fetch(req,env){const u=new URL(req.url);if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});if(req.method!=="POST"||u.pathname!=="/webhooks/cakto")return json({error:"not_found"},404);try{const raw=await req.text(),ts=req.headers.get("X-Cakto-Timestamp")||"",sig=req.headers.get("X-Cakto-Signature")||"";if(!/^\d+$/.test(ts)||Math.abs(Date.now()/1000-Number(ts))>300)return json({error:"stale_request"},401);if(sig!=="v1="+await hmacHex(env.CAKTO_WEBHOOK_SECRET,ts+"."+raw))return json({error:"invalid_signature"},401);const p=JSON.parse(raw);if(p.secret!==env.CAKTO_WEBHOOK_SECRET)return json({error:"invalid_secret"},401);for(const d of(Array.isArray(p.data)?p.data:[p.data]))await processOrder(p.event,d,env);return json({received:true})}catch(err){return json({error:"processing_failed",detail:String(err.message||err)},500)}}};
+const isActive=v=>!!(v&&Number(v.expiresAt)>Date.now());
+function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
+  const previous={...old};
+  const expiresAt=Number(previous.expiresAt)||0;
+  if(REVOKE_EVENTS.has(event)) return {...previous,active:false,updatedAt:new Date(now).toISOString(),billingStatus:event,reason:event,lastOrderId:orderId};
+  if(event==="subscription_canceled") return {...previous,active:expiresAt>now,cancelAtPeriodEnd:true,billingStatus:"canceled_at_period_end",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(event==="subscription_paused") return {...previous,active:expiresAt>now,billingStatus:"paused",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(event==="subscription_late"||event==="subscription_renewal_refused") return {...previous,active:expiresAt>now,billingStatus:"payment_issue",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(event==="subscription_resumed") return {...previous,active:expiresAt>now,cancelAtPeriodEnd:false,billingStatus:expiresAt>now?"active":"expired",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  if(PAID_EVENTS.has(event)){
+    if(!plan) throw new Error("Unrecognized Cakto product ID");
+    const start=Math.max(now,expiresAt);
+    return {active:true,plan,expiresAt:start+(plan==="yearly"?365:30)*DAY,cancelAtPeriodEnd:false,billingStatus:"active",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+  }
+  return null;
+}
+async function hmacHex(secret,message){
+  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const b=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(message));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+function constantTimeEqual(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
+function b64(v){return btoa(String.fromCharCode(...new TextEncoder().encode(v))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
+async function firebaseToken(e){
+  const n=Math.floor(Date.now()/1000),h=b64(JSON.stringify({alg:"RS256",typ:"JWT"}));
+  const c=b64(JSON.stringify({iss:e.FIREBASE_SERVICE_ACCOUNT_EMAIL,scope:"https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",aud:"https://oauth2.googleapis.com/token",iat:n,exp:n+3600}));
+  const p=e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\s/g,"");
+  const der=Uint8Array.from(atob(p),x=>x.charCodeAt(0));
+  const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const input=h+"."+c,sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(input));
+  const jwt=input+"."+btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+  const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:jwt})});
+  if(!r.ok)throw Error("Firebase service authorization failed");
+  return(await r.json()).access_token;
+}
+async function db(e,t,path,opt={}){
+  const r=await fetch(e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t),opt);
+  if(!r.ok)throw Error("Firebase database request failed: "+r.status);
+  return r.json();
+}
+async function findIntent(e,t,email){
+  const url=e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+'/checkoutIntents.json?orderBy=%22email%22&equalTo='+encodeURIComponent(JSON.stringify(email))+'&access_token='+encodeURIComponent(t);
+  const r=await fetch(url);
+  if(!r.ok)throw Error("Firebase intent lookup failed: "+r.status);
+  return r.json();
+}
+async function processOrder(event,d,e){
+  if(!d||!d.id||!d.customer?.email)throw Error("Cakto event is missing order ID or customer email");
+  const key=String(d.id)+":"+event;
+  if(await e.EVENTS.get(key))return;
+  const email=norm(d.customer.email),token=await firebaseToken(e);
+  const intents=await findIntent(e,token,email);
+  const found=Object.entries(intents||{}).find(([,v])=>norm(v?.email)===email);
+  if(!found)throw Error("No registered account matches the paid email");
+  const uid=found[0],pid=d.product?.id?String(d.product.id):"";
+  let plan=pid===e.CAKTO_MONTHLY_PRODUCT_ID?"monthly":pid===e.CAKTO_YEARLY_PRODUCT_ID?"yearly":null;
+  const path="entitlements/"+encodeURIComponent(uid),old=await db(e,token,path)||{};
+  if(!plan&&old.plan)plan=old.plan;
+  if(PAID_EVENTS.has(event)&&d.status!=="paid"){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
+  const value=transitionEntitlement(old,event,plan,Date.now(),d.id);
+  if(!value){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
+  await db(e,token,path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(value)});
+  await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
+}
+export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder};
+export default {async fetch(req,env){
+  const u=new URL(req.url);
+  if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});
+  if(req.method!=="POST"||u.pathname!=="/webhooks/cakto")return json({error:"not_found"},404);
+  try{
+    const raw=await req.text(),ts=req.headers.get("X-Cakto-Timestamp")||"",sig=req.headers.get("X-Cakto-Signature")||"";
+    if(!/^\d+$/.test(ts)||Math.abs(Date.now()/1000-Number(ts))>300)return json({error:"stale_request"},401);
+    const expected="v1="+await hmacHex(env.CAKTO_WEBHOOK_SECRET,ts+"."+raw);
+    if(!constantTimeEqual(sig,expected))return json({error:"invalid_signature"},401);
+    const p=JSON.parse(raw);
+    if(p.secret!==env.CAKTO_WEBHOOK_SECRET)return json({error:"invalid_secret"},401);
+    const items=Array.isArray(p.data)?p.data:[p.data];
+    for(const d of items)await processOrder(p.event,d,env);
+    return json({received:true});
+  }catch(err){return json({error:"processing_failed",detail:String(err.message||err)},500);}
+}};
