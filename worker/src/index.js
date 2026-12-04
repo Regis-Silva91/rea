@@ -2,9 +2,8 @@ const json=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{"content
 const DAY=86400000;
 const PAID_EVENTS=new Set(["purchase_approved","subscription_renewed","subscription_late_recovered"]);
 const REVOKE_EVENTS=new Set(["refund","chargeback"]);
-const STATUS_EVENTS=new Set(["subscription_canceled","subscription_paused","subscription_late","subscription_renewal_refused","subscription_resumed"]);
 const norm=x=>String(x||"").trim().toLowerCase();
-const isActive=v=>!!(v&&Number(v.expiresAt)>Date.now());
+const isActive=(v,now=Date.now())=>!!(v&&Number(v.expiresAt)>now);
 function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   const previous={...old};
   const expiresAt=Number(previous.expiresAt)||0;
