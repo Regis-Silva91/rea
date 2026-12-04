@@ -1,0 +1,7 @@
+name = "timer-pro"
+main = "src/index.js"
+compatibility_date = "2026-12-04"
+
+[[kv_namespaces]]
+binding = "EVENTS"
+id = "SUBSTITUA_PELO_ID_DO_KV"
