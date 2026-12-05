@@ -4,6 +4,9 @@ on:
     branches: [timer-pro-sales]
     paths:
       - "conta.html"
+      - "index.html"
+      - "database.rules.json"
+      - "firebase-sales-rules.json"
       - "worker/**"
       - ".github/workflows/timer-pro-check.yml"
   pull_request:
