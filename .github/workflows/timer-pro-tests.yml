@@ -1,0 +1,23 @@
+name: Timer Pro Worker tests
+on:
+  push:
+    branches: [timer-pro-sales]
+    paths:
+      - "worker/src/**"
+      - ".github/workflows/timer-pro-tests.yml"
+  pull_request:
+    paths:
+      - "worker/src/**"
+      - ".github/workflows/timer-pro-tests.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test worker/src/index.test.js
