@@ -30,26 +30,26 @@ async function hmacHex(secret,message){
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
 function constantTimeEqual(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
-function b64(v){return btoa(String.fromCharCode(...new TextEncoder().encode(v))).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
+function b64(v){return btoa(String.fromCharCode(...new TextEncoder().encode(v))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
 async function firebaseToken(e){
   const n=Math.floor(Date.now()/1000),h=b64(JSON.stringify({alg:"RS256",typ:"JWT"}));
   const c=b64(JSON.stringify({iss:e.FIREBASE_SERVICE_ACCOUNT_EMAIL,scope:"https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",aud:"https://oauth2.googleapis.com/token",iat:n,exp:n+3600}));
-  const p=e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\\s/g,"");
+  const p=e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\s/g,"");
   const der=Uint8Array.from(atob(p),x=>x.charCodeAt(0));
   const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const input=h+"."+c,sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(input));
-  const jwt=input+"."+btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
+  const jwt=input+"."+btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
   const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:jwt})});
   if(!r.ok)throw Error("Firebase service authorization failed");
   return(await r.json()).access_token;
 }
 async function db(e,t,path,opt={}){
-  const r=await fetch(e.FIREBASE_DATABASE_URL.replace(/\\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t),opt);
+  const r=await fetch(e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t),opt);
   if(!r.ok)throw Error("Firebase database request failed: "+r.status);
   return r.json();
 }
 async function findIntent(e,t,email){
-  const base=e.FIREBASE_DATABASE_URL.replace(/\\/$/,"")+"/checkoutIntents.json";
+  const base=e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+"/checkoutIntents.json";
   const query=new URLSearchParams({orderBy:JSON.stringify("email"),equalTo:JSON.stringify(email),access_token:t});
   const r=await fetch(base+"?"+query.toString());
   if(!r.ok)throw Error("Firebase intent lookup failed: "+r.status);
@@ -80,7 +80,7 @@ export default {async fetch(req,env){
   if(req.method!=="POST"||u.pathname!=="/webhooks/cakto")return json({error:"not_found"},404);
   try{
     const raw=await req.text(),ts=req.headers.get("X-Cakto-Timestamp")||"",sig=req.headers.get("X-Cakto-Signature")||"";
-    if(!/^\\d+$/.test(ts)||Math.abs(Date.now()/1000-Number(ts))>300)return json({error:"stale_request"},401);
+    if(!/^\d+$/.test(ts)||Math.abs(Date.now()/1000-Number(ts))>300)return json({error:"stale_request"},401);
     const expected="v1="+await hmacHex(env.CAKTO_WEBHOOK_SECRET,ts+"."+raw);
     if(!constantTimeEqual(sig,expected))return json({error:"invalid_signature"},401);
     const p=JSON.parse(raw);
