@@ -21,6 +21,22 @@
         },
         "updatedAt": { ".validate": "newData.isNumber() && newData.val() >= 0" }
       }
+    },
+    "checkoutIntents": {
+      ".indexOn": ["email"],
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && auth.token.email != null && newData.child('email').val() === auth.token.email",
+        ".validate": "newData.hasChildren(['email', 'createdAt'])",
+        "email": { ".validate": "newData.isString() && newData.val().length <= 254" },
+        "createdAt": { ".validate": "newData.isNumber()" }
+      }
+    },
+    "entitlements": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": false
+      }
     }
   }
 }
