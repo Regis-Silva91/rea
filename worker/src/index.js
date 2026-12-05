@@ -35,8 +35,13 @@ function b64(v){return btoa(String.fromCharCode(...new TextEncoder().encode(v)))
 async function firebaseToken(e){
   const n=Math.floor(Date.now()/1000),h=b64(JSON.stringify({alg:"RS256",typ:"JWT"}));
   const c=b64(JSON.stringify({iss:e.FIREBASE_SERVICE_ACCOUNT_EMAIL,scope:"https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",aud:"https://oauth2.googleapis.com/token",iat:n,exp:n+3600}));
-  const p=e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\s/g,"");
-  const der=Uint8Array.from(atob(p),x=>x.charCodeAt(0));
+  let p=String(e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY||"").trim();
+  p=p.replace(/^["']|["']$/g,"").replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\s/g,"").replace(/-/g,"+").replace(/_/g,"/");
+  if(!p||!/^[A-Za-z0-9+/]*={0,2}$/.test(p))throw Error("Firebase private key is not valid PEM/base64; recheck FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY");
+  p=p.replace(/=+$/,"");p+="=".repeat((4-p.length%4)%4);
+  let derBytes;
+  try{derBytes=Uint8Array.from(atob(p),x=>x.charCodeAt(0));}catch{throw Error("Firebase private key PEM/base64 could not be decoded; recheck FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY");}
+  const der=derBytes;
   const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const input=h+"."+c,sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(input));
   const jwt=input+"."+btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
