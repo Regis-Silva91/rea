@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {transitionEntitlement,isActive,hmacHex,constantTimeEqual} from "./index.js";
+import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture} from "./index.js";
 const DAY=86400000, now=Date.UTC(2026,11,4);
 test("compra aprovada libera 30 dias no plano mensal",()=>{
  const v=transitionEntitlement({},"purchase_approved","monthly",now,"o1");
@@ -64,4 +64,9 @@ test("evento não pago não reativa acesso revogado por reembolso",()=>{
  const refunded={active:false,plan:"monthly",expiresAt:now+20*DAY,billingStatus:"refund"};
  const v=transitionEntitlement(refunded,"subscription_canceled","monthly",now,"o9");
  assert.equal(v.active,false);
+});
+
+test("payload fixo de teste da Cakto é reconhecido sem simular compra",()=>{
+ assert.equal(isCaktoTestFixture({product:{id:"cd287b31-d4b7-4e94-858a-96e05ce2f4a2"}}),true);
+ assert.equal(isCaktoTestFixture({product:{id:"139cd636-904e-4f86-af2b-e32a7d306b27"}}),false);
 });
