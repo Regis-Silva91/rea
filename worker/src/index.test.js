@@ -22,13 +22,21 @@ test("retomada remove cancelamento programado sem inventar novo período",()=>{
  const v=transitionEntitlement({active:true,plan:"yearly",expiresAt:now+20*DAY,cancelAtPeriodEnd:true},"subscription_resumed","yearly",now,"o5");
  assert.equal(v.active,true);assert.equal(v.cancelAtPeriodEnd,false);assert.equal(v.expiresAt,now+20*DAY);
 });
-test("reembolso revoga imediatamente",()=>{
- const v=transitionEntitlement({active:true,plan:"yearly",expiresAt:now+100*DAY},"refund","yearly",now,"o6");
+test("reembolso revoga imediatamente o pedido correspondente",()=>{
+ const v=transitionEntitlement({active:true,plan:"yearly",expiresAt:now+100*DAY,lastOrderId:"o6"},"refund","yearly",now,"o6");
  assert.equal(v.active,false);assert.equal(v.billingStatus,"refund");
 });
-test("chargeback revoga imediatamente",()=>{
- const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+20*DAY},"chargeback","monthly",now,"o7");
+test("chargeback revoga imediatamente o pedido correspondente",()=>{
+ const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+20*DAY,lastOrderId:"o7"},"chargeback","monthly",now,"o7");
  assert.equal(v.active,false);assert.equal(v.billingStatus,"chargeback");
+});
+test("reembolso de pedido antigo não revoga um ciclo pago mais recente",()=>{
+ const current={active:true,plan:"monthly",expiresAt:now+30*DAY,lastOrderId:"new-order"};
+ assert.equal(transitionEntitlement(current,"refund","monthly",now,"old-order"),null);
+});
+test("chargeback de pedido antigo não revoga um ciclo pago mais recente",()=>{
+ const current={active:true,plan:"yearly",expiresAt:now+300*DAY,lastOrderId:"new-order"};
+ assert.equal(transitionEntitlement(current,"chargeback","yearly",now,"old-order"),null);
 });
 test("atraso e recusa mantêm acesso apenas até a expiração já paga",()=>{
  const old={active:true,plan:"monthly",expiresAt:now+2*DAY};
