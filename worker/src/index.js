@@ -65,14 +65,21 @@ async function processOrder(event,d,e){
   if(!d||!d.id||!d.customer?.email)throw Error("Cakto event is missing order ID or customer email");
   const key=String(d.id)+":"+event;
   if(await e.EVENTS.get(key))return;
+  const pid=d.product?.id?String(d.product.id):"";
+  const plan=pid===e.CAKTO_MONTHLY_PRODUCT_ID?"monthly":pid===e.CAKTO_YEARLY_PRODUCT_ID?"yearly":null;
+  // Only configured Timer Pro products can alter entitlements. Cakto's
+  // synthetic test product (or any unrelated product) is acknowledged safely.
+  if(PAID_EVENTS.has(event)&&!plan){
+    console.info("Cakto test or unconfigured product ignored; entitlement unchanged");
+    await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
+    return;
+  }
   const email=norm(d.customer.email),token=await firebaseToken(e);
   const intents=await findIntent(e,token,email);
   const found=Object.entries(intents||{}).find(([,v])=>norm(v?.email)===email);
-  if(!found)throw Error("No registered account matches the paid email");
-  const uid=found[0],pid=d.product?.id?String(d.product.id):"";
-  let plan=pid===e.CAKTO_MONTHLY_PRODUCT_ID?"monthly":pid===e.CAKTO_YEARLY_PRODUCT_ID?"yearly":null;
+  if(!found)throw new Error("No registered account matches the paid email");
+  const uid=found[0];
   const path="entitlements/"+encodeURIComponent(uid),old=await db(e,token,path)||{};
-  if(PAID_EVENTS.has(event)&&!plan)throw Error("Unrecognized Cakto product ID");
   if(PAID_EVENTS.has(event)&&d.status!=="paid"){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
   const value=transitionEntitlement(old,event,plan,Date.now(),d.id);
   if(!value){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
