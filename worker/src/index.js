@@ -8,7 +8,11 @@ function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   const previous={...old};
   const expiresAt=Number(previous.expiresAt)||0;
   const hasPaidAccess=previous.active===true&&expiresAt>now;
-  if(REVOKE_EVENTS.has(event)) return {...previous,active:false,updatedAt:new Date(now).toISOString(),billingStatus:event,reason:event,lastOrderId:orderId};
+  if(REVOKE_EVENTS.has(event)){
+    // A late refund/chargeback for an older order must not revoke a newer paid cycle.
+    if(previous.lastOrderId&&orderId&&previous.lastOrderId!==orderId)return null;
+    return {...previous,active:false,updatedAt:new Date(now).toISOString(),billingStatus:event,reason:event,lastOrderId:orderId};
+  }
   if(event==="subscription_canceled") return {...previous,active:hasPaidAccess,cancelAtPeriodEnd:true,billingStatus:"canceled_at_period_end",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
   if(event==="subscription_paused") return {...previous,active:hasPaidAccess,billingStatus:"paused",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
   if(event==="subscription_late"||event==="subscription_renewal_refused") return {...previous,active:hasPaidAccess,billingStatus:"payment_issue",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
@@ -26,26 +30,26 @@ async function hmacHex(secret,message){
   return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 }
 function constantTimeEqual(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let n=0;for(let i=0;i<a.length;i++)n|=a.charCodeAt(i)^b.charCodeAt(i);return n===0;}
-function b64(v){return btoa(String.fromCharCode(...new TextEncoder().encode(v))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");}
+function b64(v){return btoa(String.fromCharCode(...new TextEncoder().encode(v))).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");}
 async function firebaseToken(e){
   const n=Math.floor(Date.now()/1000),h=b64(JSON.stringify({alg:"RS256",typ:"JWT"}));
   const c=b64(JSON.stringify({iss:e.FIREBASE_SERVICE_ACCOUNT_EMAIL,scope:"https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email",aud:"https://oauth2.googleapis.com/token",iat:n,exp:n+3600}));
-  const p=e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\s/g,"");
+  const p=e.FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY.replace(/\\\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g,"").replace(/\\s/g,"");
   const der=Uint8Array.from(atob(p),x=>x.charCodeAt(0));
   const key=await crypto.subtle.importKey("pkcs8",der,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
   const input=h+"."+c,sig=await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(input));
-  const jwt=input+"."+btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+  const jwt=input+"."+btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=/g,"").replace(/\\+/g,"-").replace(/\\//g,"_");
   const r=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:jwt})});
   if(!r.ok)throw Error("Firebase service authorization failed");
   return(await r.json()).access_token;
 }
 async function db(e,t,path,opt={}){
-  const r=await fetch(e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t),opt);
+  const r=await fetch(e.FIREBASE_DATABASE_URL.replace(/\\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t),opt);
   if(!r.ok)throw Error("Firebase database request failed: "+r.status);
   return r.json();
 }
 async function findIntent(e,t,email){
-  const base=e.FIREBASE_DATABASE_URL.replace(/\/$/,"")+"/checkoutIntents.json";
+  const base=e.FIREBASE_DATABASE_URL.replace(/\\/$/,"")+"/checkoutIntents.json";
   const query=new URLSearchParams({orderBy:JSON.stringify("email"),equalTo:JSON.stringify(email),access_token:t});
   const r=await fetch(base+"?"+query.toString());
   if(!r.ok)throw Error("Firebase intent lookup failed: "+r.status);
@@ -62,8 +66,6 @@ async function processOrder(event,d,e){
   const uid=found[0],pid=d.product?.id?String(d.product.id):"";
   let plan=pid===e.CAKTO_MONTHLY_PRODUCT_ID?"monthly":pid===e.CAKTO_YEARLY_PRODUCT_ID?"yearly":null;
   const path="entitlements/"+encodeURIComponent(uid),old=await db(e,token,path)||{};
-  // Paid events must identify an explicitly configured product. Never infer a paid plan
-  // from an older entitlement: an unknown product must fail closed.
   if(PAID_EVENTS.has(event)&&!plan)throw Error("Unrecognized Cakto product ID");
   if(PAID_EVENTS.has(event)&&d.status!=="paid"){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
   const value=transitionEntitlement(old,event,plan,Date.now(),d.id);
@@ -78,7 +80,7 @@ export default {async fetch(req,env){
   if(req.method!=="POST"||u.pathname!=="/webhooks/cakto")return json({error:"not_found"},404);
   try{
     const raw=await req.text(),ts=req.headers.get("X-Cakto-Timestamp")||"",sig=req.headers.get("X-Cakto-Signature")||"";
-    if(!/^\d+$/.test(ts)||Math.abs(Date.now()/1000-Number(ts))>300)return json({error:"stale_request"},401);
+    if(!/^\\d+$/.test(ts)||Math.abs(Date.now()/1000-Number(ts))>300)return json({error:"stale_request"},401);
     const expected="v1="+await hmacHex(env.CAKTO_WEBHOOK_SECRET,ts+"."+raw);
     if(!constantTimeEqual(sig,expected))return json({error:"invalid_signature"},401);
     const p=JSON.parse(raw);
@@ -87,7 +89,6 @@ export default {async fetch(req,env){
     for(const d of items)await processOrder(p.event,d,env);
     return json({received:true});
   }catch(err){
-    // Keep internal Firebase/auth details out of the public webhook response.
     console.error("Timer Pro webhook processing failed:",String(err.message||err));
     return json({error:"processing_failed"},500);
   }
