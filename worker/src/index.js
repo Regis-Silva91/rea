@@ -3,6 +3,7 @@ const DAY=86400000;
 const PAID_EVENTS=new Set(["purchase_approved","subscription_renewed","subscription_late_recovered"]);
 const REVOKE_EVENTS=new Set(["refund","chargeback"]);
 const norm=x=>String(x||"").trim().toLowerCase();
+const isCaktoTestFixture=d=>d?.product?.id==="cd287b31-d4b7-4e94-858a-96e05ce2f4a2";
 const isActive=(v,now=Date.now())=>!!(v&&v.active===true&&Number(v.expiresAt)>now);
 function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   const previous={...old};
@@ -73,7 +74,7 @@ async function processOrder(event,d,e){
   await db(e,token,path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(value)});
   await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
 }
-export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder};
+export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,isCaktoTestFixture};
 export default {async fetch(req,env){
   const u=new URL(req.url);
   if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});
@@ -86,7 +87,10 @@ export default {async fetch(req,env){
     const p=JSON.parse(raw);
     if(p.secret!==env.CAKTO_WEBHOOK_SECRET)return json({error:"invalid_secret"},401);
     const items=Array.isArray(p.data)?p.data:[p.data];
-    for(const d of items)await processOrder(p.event,d,env);
+    for(const d of items){
+      if(isCaktoTestFixture(d)){console.info("Cakto test fixture received; entitlement unchanged");continue;}
+      await processOrder(p.event,d,env);
+    }
     return json({received:true});
   }catch(err){
     console.error("Timer Pro webhook processing failed:",String(err.message||err));
