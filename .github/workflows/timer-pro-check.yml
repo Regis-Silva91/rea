@@ -21,6 +21,9 @@ jobs:
           node-version: 22
       - name: Check Worker JavaScript
         run: node --check worker/src/index.js
+      - name: Validate Firebase sales rules JSON and access paths
+        run: |
+          node -e "const r=require('./firebase-sales-rules.json').rules; if(!r.checkoutIntents || !r.entitlements || !r.timerRooms) throw Error('Missing Firebase rules sections'); if(r.checkoutIntents['.indexOn'][0] !== 'email') throw Error('Missing checkout email index'); if(r.entitlements['$uid']['.write'] !== false) throw Error('Client must not write entitlements');"
       - name: Extract and check account-page JavaScript
         run: |
           node -e "const fs=require('fs');const h=fs.readFileSync('conta.html','utf8');const m=[...h.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];if(m.length!==1)throw Error('Expected one inline script');fs.writeFileSync('/tmp/timer-pro-conta.js',m[0][1]);"
