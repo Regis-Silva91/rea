@@ -22,7 +22,7 @@
 3. Criar namespace KV e substituir o ID placeholder em `worker/wrangler.toml`.
 4. Configurar secrets do Worker: segredo Cakto, e-mail da service account, chave privada, URL RTDB e IDs dos produtos mensal/anual.
 5. Criar produtos/assinaturas e copiar os IDs reais e URLs de checkout da Cakto.
-6. Configurar as regras do RTDB somente depois de comparar o ruleset completo atual. Não aplicar `firebase-sales-rules.json` sem validação final.
+6. Revisar e publicar firebase-sales-rules.json no Firebase Realtime Database. O arquivo mantém timerRooms, permite ao usuário autenticado e com e-mail confirmado gravar somente sua própria intenção de checkout, permite ler somente seu próprio entitlement e proíbe gravação de entitlement pelo navegador. A publicação no Console Firebase ainda é uma ação manual e não foi feita.
 7. Assinar eventos e validar payloads reais, renovação, cancelamento, atraso, recuperação, reembolso e chargeback.
 
 ## Estado e limitações
@@ -55,3 +55,11 @@ O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement 
 - Nova revisão encontrou também um risco de ordem de eventos: notificações não pagas de cancelamento/atraso/pausa poderiam reativar um registro que já havia sido revogado. Agora esses eventos preservam o estado revogado; a função `isActive` também exige `active === true`, além de vencimento futuro.
 - Foram adicionados testes para esses casos. A execução GitHub Actions #9 passou (checagem de sintaxe, página de conta e testes de webhook/entitlement).
 - A documentação oficial atual da Cakto confirma o formato do pedido, `product.id`, `customer.email`, HMAC e os eventos de assinatura. Ela também confirma que os payloads de teste são exemplos fixos e não representam uma compra real. Ainda precisamos comparar uma entrega de teste da sua conta e confirmar a forma de datas/ciclo da assinatura antes de fechar o prazo de acesso.
+
+
+## Regras Firebase de vendas (7 dez 2026)
+- Atualizado firebase-sales-rules.json com caminhos checkoutIntents e entitlements, mantendo as regras de salas do cronômetro.
+- O cliente autenticado só pode criar/atualizar a própria intenção de checkout com e-mail confirmado; não pode ler intenções de terceiros nem escrever Premium.
+- Cada cliente pode ler somente o próprio entitlement. A escrita do entitlement fica reservada ao Worker com credencial de serviço.
+- Adicionado índice por e-mail para a consulta do Worker e validação JSON/estrutura no CI.
+- Atenção: o arquivo atualizado ainda precisa ser publicado no Firebase Console. Não substituir as regras atuais antes de confirmar que o projeto e o banco selecionados são os corretos.
