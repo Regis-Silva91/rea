@@ -1,0 +1,29 @@
+name: Timer browser regression tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "firebase-sync.js"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/timer-browser-tests.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser test dependencies
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Run timer functional tests
+        run: npm run test:e2e
