@@ -44,3 +44,6 @@ O código de integração está no repositório. A conexão fica ativa após con
 
 ## Publicação GitHub Pages
 O proprietário confirmou que **Source = GitHub Actions** está selecionado nas configurações do repositório. O workflow `.github/workflows/pages.yml` publica automaticamente após um push na branch `main`. Endereço: https://regis-silva91.github.io/rea/.
+
+
+Página de cadastro de teste do Timer Pro: `conta.html` (pagamentos ainda desativados).
