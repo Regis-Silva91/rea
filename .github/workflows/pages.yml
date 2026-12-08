@@ -21,14 +21,8 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
-      - name: Define unique Pages artifact
-        id: artifact
-        run: echo "name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
-          name: ${{ steps.artifact.outputs.name }}
       - id: deployment
         uses: actions/deploy-pages@v4
-        with:
-          artifact_name: ${{ steps.artifact.outputs.name }}
