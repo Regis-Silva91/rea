@@ -3,7 +3,7 @@ on:
   push:
     branches: [timer-pro-sales]
     paths:
-      - "worker/src/**"
+      - "worker/**"
       - ".github/workflows/timer-pro-tests.yml"
   pull_request:
     paths:
@@ -20,4 +20,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test worker/src/index.test.js
+      - run: npm test --prefix worker
