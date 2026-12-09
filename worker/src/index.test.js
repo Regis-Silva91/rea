@@ -71,8 +71,8 @@ test("assinatura HMAC e comparação constante aceitam assinatura correta",async
  assert.equal(constantTimeEqual("v1="+digest,"v1="+digest),true);
  assert.equal(constantTimeEqual("v1="+digest,"v1="+"0".repeat(64)),false);
 });
-test("evento pago com produto desconhecido falha em vez de liberar Premium",()=>{
- assert.throws(()=>transitionEntitlement({},"purchase_approved",null,now,"o8"),/Unrecognized/);
+test("evento pago com produto desconhecido não altera Premium",()=>{
+ assert.equal(transitionEntitlement({},"purchase_approved",null,now,"o8"),null);
 });
 test("isActive exige Premium ativo e vencimento futuro",()=>{
  assert.equal(isActive({active:true,expiresAt:now+1},now),true);
