@@ -22,20 +22,27 @@ jobs:
           node-version: 22
       - name: Check Worker JavaScript
         run: node --check worker/src/index.js
+      - name: Check service worker JavaScript
+        run: node --check service-worker.js
       - name: Validate Firebase sales rules JSON and access paths
         run: |
-          node -e "const r=require('./firebase-sales-rules.json').rules; if(!r.checkoutIntents || !r.entitlements || !r.timerRooms) throw Error('Missing Firebase rules sections'); if(r.checkoutIntents['.indexOn'][0] !== 'email') throw Error('Missing checkout email index'); if(r.entitlements[Object.keys(r.entitlements)[0]]['.write'] !== false) throw Error('Client must not write entitlements');"
+          node -e "const r=require('./firebase-sales-rules.json').rules; if(!r.checkoutIntents || !r.entitlements || !r.timerRooms || !r.timerProRooms) throw Error('Missing Firebase rules sections'); if(r.checkoutIntents['.indexOn'][0] !== 'email') throw Error('Missing checkout email index'); if(r.entitlements[Object.keys(r.entitlements)[0]]['.write'] !== false) throw Error('Client must not write entitlements');"
       - name: Validate Premium gate, offline policy, and database access rules
         run: |
           node - <<'NODE'
           const fs = require('fs');
           for (const file of ['database.rules.json', 'firebase-sales-rules.json']) {
             const rules = JSON.parse(fs.readFileSync(file, 'utf8')).rules;
-            const room = rules.timerRooms['$room'];
+            const freeRoom = rules.timerRooms['$room'];
+            const premiumRoom = rules.timerProRooms['$room'];
             for (const permission of ['.read', '.write']) {
-              const expression = room[permission] || '';
-              if (!expression.includes("entitlements") || !expression.includes("email_verified") || !expression.includes("expiresAt") || !expression.includes("active")) {
-                throw new Error(file + ' does not protect timerRooms ' + permission + ' with an active verified Premium entitlement');
+              const freeExpression = freeRoom[permission] || '';
+              const premiumExpression = premiumRoom[permission] || '';
+              if (freeExpression.includes("entitlements")) {
+                throw new Error(file + ' must preserve free timerRooms access');
+              }
+              if (!premiumExpression.includes("entitlements") || !premiumExpression.includes("email_verified") || !premiumExpression.includes("expiresAt") || !premiumExpression.includes("active")) {
+                throw new Error(file + ' does not protect timerProRooms ' + permission + ' with an active verified Premium entitlement');
               }
             }
           }
