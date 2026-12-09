@@ -23,6 +23,7 @@ function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   const previous={...old};
   const expiresAt=Number(previous.expiresAt)||0;
   const hasPaidAccess=previous.active===true&&expiresAt>now;
+  if(PAID_EVENTS.has(event)&&orderId&&previous.lastOrderId===orderId)return null;
   if(REVOKE_EVENTS.has(event)){
     // A late refund/chargeback for an older order must not revoke a newer paid cycle.
     if(previous.lastOrderId&&orderId&&previous.lastOrderId!==orderId)return null;
@@ -80,6 +81,11 @@ async function processOrder(event,d,e){
   const key=String(d.id)+":"+event;
   if(await e.EVENTS.get(key))return;
   const plan=resolvePlan(d.product?.id,e);
+  if(PAID_EVENTS.has(event)&&d.status!=="paid"){
+    console.info("Cakto paid event without paid status ignored; entitlement unchanged");
+    await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
+    return;
+  }
   // Only configured Timer Pro products can alter entitlements. Cakto's
   // synthetic test product (or any unrelated product) is acknowledged safely.
   if(PAID_EVENTS.has(event)&&!plan){
@@ -93,7 +99,6 @@ async function processOrder(event,d,e){
   if(!found)throw new Error("No registered account matches the paid email");
   const uid=found[0];
   const path="entitlements/"+encodeURIComponent(uid),old=await db(e,token,path)||{};
-  if(PAID_EVENTS.has(event)&&d.status!=="paid"){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
   const value=transitionEntitlement(old,event,plan,Date.now(),d.id);
   if(!value){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
   await db(e,token,path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(value)});
