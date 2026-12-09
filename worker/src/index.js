@@ -83,7 +83,6 @@ async function processOrder(event,d,e){
   const plan=resolvePlan(d.product?.id,e);
   if(PAID_EVENTS.has(event)&&d.status!=="paid"){
     console.info("Cakto paid event without paid status ignored; entitlement unchanged");
-    await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
     return;
   }
   // Only configured Timer Pro products can alter entitlements. Cakto's
