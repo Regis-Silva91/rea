@@ -42,14 +42,14 @@ jobs:
           for (const required of ['premiumGate', 'onAuthStateChanged', 'entitlements/', 'emailVerified', 'expiresAt']) {
             if (!html.includes(required)) throw new Error('Missing Premium gate check: ' + required);
           }
-          const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)].map(m => m[1]).filter(s => s.trim());
+          const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(s => s.trim());
           scripts.forEach((script, i) => fs.writeFileSync('/tmp/timer-pro-index-' + i + '.js', script));
           console.log('Premium gate and Firebase access rules validated.');
           NODE
           for file in /tmp/timer-pro-index-*.js; do node --check "$file"; done
       - name: Extract and check account-page JavaScript
         run: |
-          node -e "const fs=require('fs');const h=fs.readFileSync('conta.html','utf8');const m=[...h.matchAll(/<script>([\\s\\S]*?)<\\/script>/g)];if(m.length!==1)throw Error('Expected one inline script');fs.writeFileSync('/tmp/timer-pro-conta.js',m[0][1]);"
+          node -e "const fs=require('fs');const h=fs.readFileSync('conta.html','utf8');const m=[...h.matchAll(/<script>([\s\S]*?)<\/script>/g)];if(m.length!==1)throw Error('Expected one inline script');fs.writeFileSync('/tmp/timer-pro-conta.js',m[0][1]);"
           node --check /tmp/timer-pro-conta.js
       - name: Run webhook and entitlement tests
         run: node --test worker/src/index.test.js
