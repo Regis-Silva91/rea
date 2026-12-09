@@ -1,14 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture,processOrder,resolvePlan} from "./index.js";
+import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture,processOrder,resolvePlan,addPlanPeriod} from "./index.js";
 const DAY=86400000, now=Date.UTC(2026,11,4);
 test("compra aprovada libera 30 dias no plano mensal",()=>{
  const v=transitionEntitlement({},"purchase_approved","monthly",now,"o1");
- assert.equal(v.active,true);assert.equal(v.plan,"monthly");assert.equal(v.expiresAt,now+30*DAY);
+ assert.equal(v.active,true);assert.equal(v.plan,"monthly");assert.equal(v.expiresAt,Date.UTC(2027,0,4));
 });
 test("compra aprovada libera 365 dias no plano anual",()=>{
  const v=transitionEntitlement({},"purchase_approved","yearly",now,"annual-1");
  assert.equal(v.active,true);assert.equal(v.plan,"yearly");assert.equal(v.expiresAt,now+365*DAY);
+});
+test("plano mensal respeita o calendário e ajusta o último dia do mês",()=>{
+ assert.equal(addPlanPeriod(Date.UTC(2027,0,31),"monthly"),Date.UTC(2027,1,28));
+ assert.equal(addPlanPeriod(Date.UTC(2028,0,31),"monthly"),Date.UTC(2028,1,29));
+});
+test("plano anual respeita anos bissextos sem ultrapassar fevereiro",()=>{
+ assert.equal(addPlanPeriod(Date.UTC(2028,1,29),"yearly"),Date.UTC(2029,1,28));
 });
 test("IDs reais dos produtos Cakto identificam os planos sem confusão",()=>{
  const env={CAKTO_MONTHLY_PRODUCT_ID:"139cd636-904e-4f86-af2b-e32a7d306b27",CAKTO_YEARLY_PRODUCT_ID:"620e0b3b-361e-4528-98f3-24c8884a5a27"};
@@ -19,7 +26,7 @@ test("IDs reais dos produtos Cakto identificam os planos sem confusão",()=>{
 
 test("renovação estende a partir do vencimento existente",()=>{
  const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+5*DAY},"subscription_renewed","monthly",now,"o2");
- assert.equal(v.expiresAt,now+35*DAY);
+ assert.equal(v.expiresAt,Date.UTC(2027,0,9));
 });
 test("cancelamento preserva acesso até o fim do período pago",()=>{
  const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+10*DAY},"subscription_canceled","monthly",now,"o3");
