@@ -3,6 +3,12 @@ const DAY=86400000;
 const PAID_EVENTS=new Set(["purchase_approved","subscription_renewed","subscription_late_recovered"]);
 const REVOKE_EVENTS=new Set(["refund","chargeback"]);
 const norm=x=>String(x||"").trim().toLowerCase();
+function resolvePlan(productId,env){
+  const id=String(productId||"").trim();
+  if(id&&id===String(env.CAKTO_MONTHLY_PRODUCT_ID||"").trim())return "monthly";
+  if(id&&id===String(env.CAKTO_YEARLY_PRODUCT_ID||"").trim())return "yearly";
+  return null;
+}
 const isCaktoTestFixture=d=>d?.product?.id==="cd287b31-d4b7-4e94-858a-96e05ce2f4a2";
 const isActive=(v,now=Date.now())=>!!(v&&v.active===true&&Number(v.expiresAt)>now);
 function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
@@ -65,8 +71,7 @@ async function processOrder(event,d,e){
   if(!d||!d.id||!d.customer?.email)throw Error("Cakto event is missing order ID or customer email");
   const key=String(d.id)+":"+event;
   if(await e.EVENTS.get(key))return;
-  const pid=d.product?.id?String(d.product.id):"";
-  const plan=pid===e.CAKTO_MONTHLY_PRODUCT_ID?"monthly":pid===e.CAKTO_YEARLY_PRODUCT_ID?"yearly":null;
+  const plan=resolvePlan(d.product?.id,e);
   // Only configured Timer Pro products can alter entitlements. Cakto's
   // synthetic test product (or any unrelated product) is acknowledged safely.
   if(PAID_EVENTS.has(event)&&!plan){
@@ -86,7 +91,7 @@ async function processOrder(event,d,e){
   await db(e,token,path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(value)});
   await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
 }
-export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,isCaktoTestFixture};
+export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,isCaktoTestFixture,resolvePlan};
 export default {async fetch(req,env){
   const u=new URL(req.url);
   if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});
