@@ -96,3 +96,12 @@ O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement 
 - Ainda falta validar o fluxo com uma compra de teste/sandbox da Cakto, ou uma simulação integrada que não cobre o comprador, incluindo mensal, anual, renovação, cancelamento, atraso, recuperação, reembolso e chargeback.
 - A interface está hospedada como página estática. O bloqueio normal e as regras do Firebase protegem a sincronização, mas o código-fonte do cliente não é uma fronteira de segurança inviolável; para uma proteção comercial mais forte, os arquivos do app devem ser servidos por uma origem autenticada em vez de depender apenas de um bloqueio no navegador.
 - Não mesclar em `main` nem ativar checkout até resolver os itens acima e revisar a divergência entre as branches.
+
+
+## Validação adicional do fluxo de aprovação (9 dez 2026)
+- O Worker agora rejeita/ignora eventos de compra sem `status: "paid"` antes de consultar o Firebase.
+- Um mesmo `orderId` não pode estender o período duas vezes por eventos pagos diferentes, mesmo que cheguem com nomes distintos.
+- Foi adicionado um teste de integração simulado: gera uma chave RSA temporária de teste, simula a troca OAuth, localiza uma conta fictícia em `checkoutIntents`, simula a leitura e a gravação em `entitlements/<uid>`, verifica plano/vencimento/ID do pedido e confirma que uma reentrega não duplica o acesso.
+- O teste usa apenas `fetch` e KV simulados; não chama Firebase real, Cakto real, não usa dados de clientes e não movimenta dinheiro. Ele comprova o fluxo do código com respostas controladas, não a configuração/credenciais do ambiente de produção.
+- A interface do cronômetro ainda contém uma barreira JavaScript no navegador. As regras RTDB de `timerProRooms` são a proteção efetiva para sincronização e exigem Auth, e-mail verificado e entitlement ativo com vencimento futuro. Isso não impede que uma pessoa técnica altere o HTML/JavaScript localmente para usar o cronômetro sem sincronização. Não anunciar o gate do navegador como proteção inviolável.
+- O Worker de produção precisa receber a versão atualizada do código e passar por uma verificação de deploy/health antes de considerar a integração atualizada. Os botões Cakto permanecem desativados até essa etapa e a validação operacional final.
