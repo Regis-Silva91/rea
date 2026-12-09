@@ -3,6 +3,14 @@ const DAY=86400000;
 const PAID_EVENTS=new Set(["purchase_approved","subscription_renewed","subscription_late_recovered"]);
 const REVOKE_EVENTS=new Set(["refund","chargeback"]);
 const norm=x=>String(x||"").trim().toLowerCase();
+function addPlanPeriod(timestamp,plan){
+  const d=new Date(timestamp),year=d.getUTCFullYear(),month=d.getUTCMonth(),day=d.getUTCDate();
+  const targetYear=year+(plan==="yearly"?1:0);
+  const targetMonth=month+(plan==="monthly"?1:0);
+  const lastDay=new Date(Date.UTC(targetYear,targetMonth+1,0)).getUTCDate();
+  d.setUTCFullYear(targetYear,targetMonth,Math.min(day,lastDay));
+  return d.getTime();
+}
 function resolvePlan(productId,env){
   const id=String(productId||"").trim();
   if(id&&id===String(env.CAKTO_MONTHLY_PRODUCT_ID||"").trim())return "monthly";
@@ -27,7 +35,7 @@ function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   if(PAID_EVENTS.has(event)){
     if(!plan) throw new Error("Unrecognized Cakto product ID");
     const start=Math.max(now,expiresAt);
-    return {active:true,plan,expiresAt:start+(plan==="yearly"?365:30)*DAY,cancelAtPeriodEnd:false,billingStatus:"active",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
+    return {active:true,plan,expiresAt:addPlanPeriod(start,plan),cancelAtPeriodEnd:false,billingStatus:"active",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
   }
   return null;
 }
@@ -91,7 +99,7 @@ async function processOrder(event,d,e){
   await db(e,token,path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(value)});
   await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
 }
-export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,isCaktoTestFixture,resolvePlan};
+export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,isCaktoTestFixture,resolvePlan,addPlanPeriod};
 export default {async fetch(req,env){
   const u=new URL(req.url);
   if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});
