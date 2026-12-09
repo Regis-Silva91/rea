@@ -165,6 +165,6 @@ test("evento pago sem status paid é ignorado antes de consultar Firebase",async
  try{
   await processOrder("purchase_approved",{id:"pending-001",status:"pending",customer:{email:"comprador@example.com"},product:{id:"monthly-real"}},env);
   assert.equal(fetchCalls,0);
-  assert.equal(kv.get("pending-001:purchase_approved"),"ignored");
+  assert.equal(kv.has("pending-001:purchase_approved"),false,"status pendente não deve bloquear uma futura notificação aprovada");
  }finally{globalThis.fetch=originalFetch;}
 });
