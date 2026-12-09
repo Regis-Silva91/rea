@@ -1,11 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture,processOrder} from "./index.js";
+import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture,processOrder,resolvePlan} from "./index.js";
 const DAY=86400000, now=Date.UTC(2026,11,4);
 test("compra aprovada libera 30 dias no plano mensal",()=>{
  const v=transitionEntitlement({},"purchase_approved","monthly",now,"o1");
  assert.equal(v.active,true);assert.equal(v.plan,"monthly");assert.equal(v.expiresAt,now+30*DAY);
 });
+test("compra aprovada libera 365 dias no plano anual",()=>{
+ const v=transitionEntitlement({},"purchase_approved","yearly",now,"annual-1");
+ assert.equal(v.active,true);assert.equal(v.plan,"yearly");assert.equal(v.expiresAt,now+365*DAY);
+});
+test("IDs reais dos produtos Cakto identificam os planos sem confusão",()=>{
+ const env={CAKTO_MONTHLY_PRODUCT_ID:"139cd636-904e-4f86-af2b-e32a7d306b27",CAKTO_YEARLY_PRODUCT_ID:"620e0b3b-361e-4528-98f3-24c8884a5a27"};
+ assert.equal(resolvePlan("139cd636-904e-4f86-af2b-e32a7d306b27",env),"monthly");
+ assert.equal(resolvePlan("620e0b3b-361e-4528-98f3-24c8884a5a27",env),"yearly");
+ assert.equal(resolvePlan("produto-desconhecido",env),null);
+});
+
 test("renovação estende a partir do vencimento existente",()=>{
  const v=transitionEntitlement({active:true,plan:"monthly",expiresAt:now+5*DAY},"subscription_renewed","monthly",now,"o2");
  assert.equal(v.expiresAt,now+35*DAY);
