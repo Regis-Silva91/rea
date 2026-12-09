@@ -168,3 +168,45 @@ test("evento pago sem status paid é ignorado antes de consultar Firebase",async
   assert.equal(kv.has("pending-001:purchase_approved"),false,"status pendente não deve bloquear uma futura notificação aprovada");
  }finally{globalThis.fetch=originalFetch;}
 });
+
+test("reembolso de produto de terceiros é ignorado antes de consultar Firebase",async()=>{
+ const saved=[];let fetchCalls=0;
+ const env={CAKTO_MONTHLY_PRODUCT_ID:"monthly-real",CAKTO_YEARLY_PRODUCT_ID:"yearly-real",EVENTS:{async get(){return null;},async put(key,value){saved.push({key,value});}}};
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>{fetchCalls++;throw new Error("Firebase não deveria ser consultado");};
+ try{
+  await processOrder("refund",{id:"third-party-refund",status:"refunded",customer:{email:"comprador@example.com"},product:{id:"other-product"}},env);
+  assert.equal(fetchCalls,0);
+  assert.deepEqual(saved,[{key:"third-party-refund:refund",value:"ignored"}]);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("chargeback de produto de terceiros é ignorado antes de consultar Firebase",async()=>{
+ const saved=[];let fetchCalls=0;
+ const env={CAKTO_MONTHLY_PRODUCT_ID:"monthly-real",CAKTO_YEARLY_PRODUCT_ID:"yearly-real",EVENTS:{async get(){return null;},async put(key,value){saved.push({key,value});}}};
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>{fetchCalls++;throw new Error("Firebase não deveria ser consultado");};
+ try{
+  await processOrder("chargeback",{id:"third-party-chargeback",status:"chargedback",customer:{email:"comprador@example.com"},product:{id:"other-product"}},env);
+  assert.equal(fetchCalls,0);
+  assert.deepEqual(saved,[{key:"third-party-chargeback:chargeback",value:"ignored"}]);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("evento de ciclo de produto de terceiros não altera Premium",async()=>{
+ const saved=[];let fetchCalls=0;
+ const env={CAKTO_MONTHLY_PRODUCT_ID:"monthly-real",CAKTO_YEARLY_PRODUCT_ID:"yearly-real",EVENTS:{async get(){return null;},async put(key,value){saved.push({key,value});}}};
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>{fetchCalls++;throw new Error("Firebase não deveria ser consultado");};
+ try{
+  await processOrder("subscription_canceled",{id:"third-party-cancel",status:"canceled",customer:{email:"comprador@example.com"},product:{id:"other-product"}},env);
+  assert.equal(fetchCalls,0);
+  assert.deepEqual(saved,[{key:"third-party-cancel:subscription_canceled",value:"ignored"}]);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("reembolso de produto Timer Pro continua elegível para revogação",()=>{
+ const current={active:true,plan:"monthly",expiresAt:now+20*DAY,lastOrderId:"timer-pro-order"};
+ const v=transitionEntitlement(current,"refund","monthly",now,"timer-pro-order");
+ assert.equal(v.active,false);assert.equal(v.billingStatus,"refund");
+});
