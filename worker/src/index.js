@@ -81,6 +81,8 @@ async function findIntent(e,t,email){
   return r.json();
 }
 async function processOrder(event,d,e){
+  if(e.TIMER_PRO_STAGING==="true"&&String(e.FIREBASE_DATABASE_URL||"").includes("timer-do-palestrante-default-rtdb"))throw Error("Staging isolation blocked: production Firebase URL is forbidden");
+  if(e.TIMER_PRO_STAGING==="true"&&!String(e.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb"))throw Error("Staging isolation blocked: test Firebase URL is required");
   if(!d||!d.id||!d.customer?.email)throw Error("Cakto event is missing order ID or customer email");
   const key=String(d.id)+":"+event;
   if(await e.EVENTS.get(key))return;
@@ -117,6 +119,7 @@ export default {async fetch(req,env){
   const u=new URL(req.url);
   if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});
   if(req.method!=="POST"||u.pathname!=="/webhooks/cakto")return json({error:"not_found"},404);
+  if(env.TIMER_PRO_STAGING==="true"&&!String(env.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb"))return json({error:"staging_configuration_blocked"},503);
   try{
     const raw=await req.text(),ts=req.headers.get("X-Cakto-Timestamp")||"",sig=req.headers.get("X-Cakto-Signature")||"";
     if(!/^\d+$/.test(ts)||Math.abs(Date.now()/1000-Number(ts))>300)return json({error:"stale_request"},401);
