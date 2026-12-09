@@ -63,3 +63,36 @@ O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement 
 - Cada cliente pode ler somente o próprio entitlement. A escrita do entitlement fica reservada ao Worker com credencial de serviço.
 - Adicionado índice por e-mail para a consulta do Worker e validação JSON/estrutura no CI.
 - Atenção: o arquivo atualizado ainda precisa ser publicado no Firebase Console. Não substituir as regras atuais antes de confirmar que o projeto e o banco selecionados são os corretos.
+
+
+## Atualização de preparação para venda (9 dez 2026)
+
+### Política escolhida
+- Opção A: o Timer Pro inteiro exige conta autenticada, e-mail confirmado e assinatura Premium ativa (mensal ou anual).
+- A página comercial bloqueia o painel até consultar `entitlements/<uid>`; o bloqueio falha fechado se Auth/Firebase não responder.
+- A área da conta mostra o botão para abrir o Timer Pro somente quando o entitlement está ativo.
+- A página comercial não deve oferecer uso offline: o service worker não armazena o HTML do app e mostra erro 503 sem conexão.
+
+### Isolamento do produto gratuito
+- A versão gratuita continua usando `timerRooms` com as regras anteriores.
+- A versão comercial usa `timerProRooms`; leitura e gravação exigem usuário autenticado, e-mail confirmado, entitlement ativo e vencimento futuro.
+- `firebase-sync.js` na branch comercial foi alterado para usar `timerProRooms`.
+- Isso evita que a publicação das regras comerciais interrompa a versão gratuita publicada em `main`.
+
+### Regras de assinatura
+- Mensal e anual são identificados pelos IDs reais configurados no Worker.
+- Vencimento mensal/anual agora usa mês/ano de calendário (com ajuste para o último dia de fevereiro), em vez de presumir sempre 30/365 dias.
+- Testes automatizados cobrem os dois IDs, períodos de calendário, cancelamento, atraso, reembolso, chargeback, assinatura HMAC e eventos de produto desconhecido.
+
+### Verificação automática
+- O workflow `.github/workflows/timer-pro-check.yml` valida sintaxe do Worker, service worker, scripts do app e da conta, isolamento das regras gratuitas/Premium e testes do Worker.
+- Execução do workflow após a separação de salas: sucesso (run 46).
+
+### Ainda bloqueia a liberação comercial
+- Os arquivos JSON de regras precisam ser publicados manualmente no Firebase Console; a branch GitHub não altera as regras ativas do banco.
+- O Worker atualizado na branch precisa ser implantado no Cloudflare e sua versão de produção conferida. Não presumir que a versão antiga `d571b677` contém as alterações.
+- Os links reais de checkout mensal e anual ainda não foram compartilhados nem configurados na página; os botões continuam desativados.
+- O webhook recebeu um evento de teste fixo, que foi ignorado com segurança; isso não prova concessão real de entitlement.
+- Ainda falta validar o fluxo com uma compra de teste/sandbox da Cakto, ou uma simulação integrada que não cobre o comprador, incluindo mensal, anual, renovação, cancelamento, atraso, recuperação, reembolso e chargeback.
+- A interface está hospedada como página estática. O bloqueio normal e as regras do Firebase protegem a sincronização, mas o código-fonte do cliente não é uma fronteira de segurança inviolável; para uma proteção comercial mais forte, os arquivos do app devem ser servidos por uma origem autenticada em vez de depender apenas de um bloqueio no navegador.
+- Não mesclar em `main` nem ativar checkout até resolver os itens acima e revisar a divergência entre as branches.
