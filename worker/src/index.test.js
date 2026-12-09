@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPairSync} from "node:crypto";
+import worker from "./index.js";
 import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture,processOrder,resolvePlan,addPlanPeriod} from "./index.js";
 const DAY=86400000, now=Date.UTC(2026,11,4);
 test("compra aprovada libera 30 dias no plano mensal",()=>{
@@ -209,4 +210,84 @@ test("reembolso de produto Timer Pro continua elegível para revogação",()=>{
  const current={active:true,plan:"monthly",expiresAt:now+20*DAY,lastOrderId:"timer-pro-order"};
  const v=transitionEntitlement(current,"refund","monthly",now,"timer-pro-order");
  assert.equal(v.active,false);assert.equal(v.billingStatus,"refund");
+});
+
+// Integração baseada no contrato oficial da Cakto: envelope, assinatura e fixture de teste.
+test("endpoint aceita assinatura oficial da Cakto e ignora o produto fictício de teste",async()=>{
+ const secret="cakto-webhook-test-secret";
+ const timestamp=String(Math.floor(Date.now()/1000));
+ const payload={
+  secret,
+  event:"purchase_approved",
+  data:[{
+   id:"cakto-official-test-order",
+   status:"paid",
+   customer:{email:"john.doe@example.com"},
+   product:{id:"cd287b31-d4b7-4e94-858a-96e05ce2f4a2"}
+  }]
+ };
+ const raw=JSON.stringify(payload);
+ const signature="v1="+await hmacHex(secret,timestamp+"."+raw);
+ const request=new Request("https://timer-pro.example.workers.dev/webhooks/cakto",{
+  method:"POST",
+  headers:{"content-type":"application/json","X-Cakto-Timestamp":timestamp,"X-Cakto-Signature":signature},
+  body:raw
+ });
+ const stored=[];
+ const response=await worker.fetch(request,{
+  CAKTO_WEBHOOK_SECRET:secret,
+  EVENTS:{async get(){return null;},async put(key,value){stored.push({key,value});}}
+ });
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{received:true});
+ assert.deepEqual(stored,[]);
+});
+
+async function assertCaktoRevocationIntegration(event,status){
+ const originalFetch=globalThis.fetch;
+ const writes=[],kv=new Map();
+ const orderId="timer-pro-"+event+"-order";
+ const oldEntitlement={active:true,plan:"monthly",expiresAt:now+30*DAY,lastOrderId:orderId};
+ const env={
+  CAKTO_MONTHLY_PRODUCT_ID:"139cd636-904e-4f86-af2b-e32a7d306b27",
+  CAKTO_YEARLY_PRODUCT_ID:"620e0b3b-361e-4528-98f3-24c8884a5a27",
+  FIREBASE_SERVICE_ACCOUNT_EMAIL:"test-service@example.iam.gserviceaccount.com",
+  FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY:generateKeyPairSync("rsa",{modulusLength:2048}).privateKey.export({type:"pkcs8",format:"pem"}),
+  FIREBASE_DATABASE_URL:"https://example-rtdb.invalid",
+  EVENTS:{async get(k){return kv.get(k)||null;},async put(k,v){kv.set(k,v);}}
+ };
+ globalThis.fetch=async(input,init={})=>{
+  const url=String(input);
+  if(url.includes("oauth2.googleapis.com/token"))return{ok:true,json:async()=>({access_token:"mock-firebase-token"})};
+  if(url.includes("/checkoutIntents.json"))return{ok:true,json:async()=>({"uid-teste-123":{email:"comprador@example.com"}})};
+  if(url.includes("/entitlements/uid-teste-123.json")&&(init.method||"GET")==="GET")return{ok:true,json:async()=>oldEntitlement};
+  if(url.includes("/entitlements/uid-teste-123.json")&&init.method==="PUT"){
+   const value=JSON.parse(init.body);writes.push(value);
+   return{ok:true,json:async()=>value};
+  }
+  throw new Error("Unexpected mocked Firebase request: "+url);
+ };
+ try{
+  await processOrder(event,{
+   id:orderId,
+   status,
+   customer:{email:"comprador@example.com"},
+   product:{id:env.CAKTO_MONTHLY_PRODUCT_ID}
+  },env);
+  assert.equal(writes.length,1,event+" deve gravar a alteração no entitlement");
+  assert.equal(writes[0].active,false,event+" deve revogar o Premium");
+  assert.equal(writes[0].billingStatus,event);
+  assert.equal(writes[0].lastOrderId,orderId);
+  assert.equal(kv.get(orderId+":"+event),"processed");
+ }finally{
+  globalThis.fetch=originalFetch;
+ }
+}
+
+test("integração simulada: reembolso Cakto de produto Timer Pro revoga Premium no Firebase",async()=>{
+ await assertCaktoRevocationIntegration("refund","refunded");
+});
+
+test("integração simulada: chargeback Cakto de produto Timer Pro revoga Premium no Firebase",async()=>{
+ await assertCaktoRevocationIntegration("chargeback","chargedback");
 });
