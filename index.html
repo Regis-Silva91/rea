@@ -48,42 +48,53 @@ try{const isMonitor=new URLSearchParams(location.search).has('monitor');const ta
  const message=document.getElementById('premiumGateMessage');
  const status=document.getElementById('premiumGateStatus');
  const config={"apiKey":"AIzaSyDUaOfW2_IvhbyFJdqUnurFzg6Un7eJ55E","authDomain":"timer-do-palestrante.firebaseapp.com","databaseURL":"https://timer-do-palestrante-default-rtdb.firebaseio.com","projectId":"timer-do-palestrante","storageBucket":"timer-do-palestrante.firebasestorage.app","messagingSenderId":"800417788959","appId":"1:800417788959:web:6a2a998437a621f9f7112a"};
- let entitlementRef=null,expiryTimer=null,checking=false;
- function lock(t,m,s){
-  gate.hidden=false;title.textContent=t;message.textContent=m;status.textContent=s||'';
- }
- function unlock(){
-  if(expiryTimer)clearTimeout(expiryTimer);
-  gate.hidden=true;
- }
+ let entitlementRef=null,expiryTimer=null,authCheck=0;
+ function lock(t,m,s){gate.hidden=false;title.textContent=t;message.textContent=m;status.textContent=s||'';}
+ function unlock(){gate.hidden=true;}
  function showLogin(){lock('Entre na sua conta','Para usar o Timer Pro, entre com a conta que possui uma assinatura mensal ou anual ativa.','Nenhuma sessão autenticada foi encontrada.');}
  function showVerify(){lock('Confirme seu e-mail','Seu e-mail ainda não foi confirmado. Confirme o endereço e depois volte a esta página.','Acesso bloqueado até a confirmação do e-mail.');}
  function showNoPremium(){lock('Assinatura Premium não encontrada','O cronômetro completo é exclusivo para assinantes. Escolha o plano mensal ou anual na área da sua conta.','Não encontramos uma assinatura ativa para este usuário.');}
+ function scheduleExpiry(expires){
+  if(expiryTimer)clearTimeout(expiryTimer);
+  const remaining=expires-Date.now();
+  if(remaining<=0){showNoPremium();return;}
+  expiryTimer=setTimeout(()=>{
+   if(Date.now()>=expires)showNoPremium();
+   else scheduleExpiry(expires);
+  },Math.min(remaining+1000,2147483647));
+ }
  async function checkUser(user){
-  if(checking)return;checking=true;
+  const sequence=++authCheck;
+  if(expiryTimer)clearTimeout(expiryTimer);
+  if(!user){
+   if(entitlementRef){entitlementRef.off();entitlementRef=null;}
+   showLogin();return;
+  }
   try{
-   if(!user){if(entitlementRef){entitlementRef.off();entitlementRef=null;}showLogin();return;}
    await user.reload();
+   if(sequence!==authCheck)return;
    const fresh=firebase.auth().currentUser;
    if(!fresh){showLogin();return;}
    await fresh.getIdToken(true);
-   if(!fresh.emailVerified){if(entitlementRef){entitlementRef.off();entitlementRef=null;}showVerify();return;}
+   if(sequence!==authCheck)return;
+   if(!fresh.emailVerified){
+    if(entitlementRef){entitlementRef.off();entitlementRef=null;}
+    showVerify();return;
+   }
    if(entitlementRef){entitlementRef.off();entitlementRef=null;}
    entitlementRef=firebase.database().ref('entitlements/'+fresh.uid);
    entitlementRef.on('value',snap=>{
+    if(sequence!==authCheck||firebase.auth().currentUser?.uid!==fresh.uid)return;
     const v=snap.val(),expires=Number(v&&v.expiresAt);
     const active=!!(v&&v.active===true&&Number.isFinite(expires)&&expires>Date.now());
-    if(active){
-     const until=new Date(expires).toLocaleDateString('pt-BR');
-     unlock();
-     const delay=Math.max(0,expires-Date.now()+1000);
-     if(expiryTimer)clearTimeout(expiryTimer);
-     expiryTimer=setTimeout(()=>showNoPremium(),Math.min(delay,2147483647));
-    }else showNoPremium();
-   },err=>lock('Não foi possível validar sua assinatura','Por segurança, o Timer Pro permanece bloqueado enquanto não conseguimos consultar seu acesso.',err&&err.message||'Falha ao consultar o Firebase.'));
+    if(active){unlock();scheduleExpiry(expires);}
+    else showNoPremium();
+   },err=>{
+    if(sequence===authCheck)lock('Não foi possível validar sua assinatura','Por segurança, o Timer Pro permanece bloqueado enquanto não conseguimos consultar seu acesso.',err&&err.message||'Falha ao consultar o Firebase.');
+   });
   }catch(e){
-   lock('Não foi possível validar sua conta','Por segurança, o cronômetro permanece bloqueado. Entre novamente ou tente atualizar a página.',e&&e.message||'Falha na verificação.');
-  }finally{checking=false;}
+   if(sequence===authCheck)lock('Não foi possível validar sua conta','Por segurança, o cronômetro permanece bloqueado. Entre novamente ou tente atualizar a página.',e&&e.message||'Falha na verificação.');
+  }
  }
  try{
   if(!window.firebase)throw new Error('SDK Firebase não carregou.');
@@ -92,5 +103,5 @@ try{const isMonitor=new URLSearchParams(location.search).has('monitor');const ta
   auth.onAuthStateChanged(user=>checkUser(user));
   lock('Verificando sua assinatura…','O acesso ao Timer Pro é exclusivo para assinantes com plano ativo. Aguarde enquanto verificamos sua conta.','Consultando autenticação e assinatura…');
  }catch(e){lock('Serviço de autenticação indisponível','O Timer Pro permanece bloqueado até ser possível validar uma conta e uma assinatura ativa.',e.message);}
-})();
+})();;
 </script></body></html>
