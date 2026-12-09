@@ -108,3 +108,62 @@ test("evento de teste com produto não configurado é reconhecido sem consultar 
  },env);
  assert.deepEqual(saved,[{key:"cakto-test-order:purchase_approved",value:"ignored"}]);
 });
+
+
+test("o mesmo pedido não estende o Premium duas vezes em eventos pagos diferentes",()=>{
+ const first=transitionEntitlement({}, "purchase_approved", "monthly", now, "same-order");
+ assert.equal(transitionEntitlement(first, "subscription_renewed", "monthly", now+1000, "same-order"), null);
+});
+
+test("integração simulada: compra mensal aprovada localiza a conta e grava entitlement no Firebase",async()=>{
+ const originalFetch=globalThis.fetch;
+ const writes=[],kv=new Map(),calls=[];
+ const env={
+  CAKTO_MONTHLY_PRODUCT_ID:"139cd636-904e-4f86-af2b-e32a7d306b27",
+  CAKTO_YEARLY_PRODUCT_ID:"620e0b3b-361e-4528-98f3-24c8884a5a27",
+  FIREBASE_SERVICE_ACCOUNT_EMAIL:"test-service@example.iam.gserviceaccount.com",
+  FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY:"not-used-by-mock",
+  FIREBASE_DATABASE_URL:"https://example-rtdb.invalid",
+  EVENTS:{async get(k){return kv.get(k)||null;},async put(k,v){kv.set(k,v);}}
+ };
+ globalThis.fetch=async(input,init={})=>{
+  const url=String(input);calls.push({url,method:init.method||"GET"});
+  if(url.includes("oauth2.googleapis.com/token"))return{ok:true,json:async()=>({access_token:"mock-firebase-token"})};
+  if(url.includes("/checkoutIntents.json"))return{ok:true,json:async()=>({"uid-teste-123":{email:"comprador@example.com"}})};
+  if(url.includes("/entitlements/uid-teste-123.json")&&(init.method||"GET")==="GET")return{ok:true,json:async()=>null};
+  if(url.includes("/entitlements/uid-teste-123.json")&&init.method==="PUT"){
+   const value=JSON.parse(init.body);writes.push(value);
+   return{ok:true,json:async()=>value};
+  }
+  throw new Error("Unexpected mocked Firebase request: "+url);
+ };
+ try{
+  const order={id:"pedido-simulado-001",status:"paid",customer:{email:"comprador@example.com"},product:{id:env.CAKTO_MONTHLY_PRODUCT_ID}};
+  await processOrder("purchase_approved",order,env);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].active,true);
+  assert.equal(writes[0].plan,"monthly");
+  assert.equal(writes[0].lastOrderId,"pedido-simulado-001");
+  assert.ok(writes[0].expiresAt>now);
+  assert.equal(kv.get("pedido-simulado-001:purchase_approved"),"processed");
+  const callsAfterFirst=calls.length;
+  await processOrder("purchase_approved",order,env);
+  assert.equal(writes.length,1,"reentrega do mesmo evento não pode duplicar o período");
+  assert.equal(calls.length,callsAfterFirst,"evento repetido deve ser bloqueado antes de acessar Firebase");
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("evento pago sem status paid é ignorado antes de consultar Firebase",async()=>{
+ const kv=new Map();let fetchCalls=0;
+ const env={
+  CAKTO_MONTHLY_PRODUCT_ID:"monthly-real",CAKTO_YEARLY_PRODUCT_ID:"yearly-real",
+  EVENTS:{async get(){return null;},async put(k,v){kv.set(k,v);}}
+ };
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=async()=>{fetchCalls++;throw new Error("Firebase não deveria ser consultado");};
+ try{
+  await processOrder("purchase_approved",{id:"pending-001",status:"pending",customer:{email:"comprador@example.com"},product:{id:"monthly-real"}},env);
+  assert.equal(fetchCalls,0);
+  assert.equal(kv.get("pending-001:purchase_approved"),"ignored");
+ }finally{globalThis.fetch=originalFetch;}
+});
