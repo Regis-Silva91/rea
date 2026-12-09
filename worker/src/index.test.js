@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {generateKeyPairSync} from "node:crypto";
 import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture,processOrder,resolvePlan,addPlanPeriod} from "./index.js";
 const DAY=86400000, now=Date.UTC(2026,11,4);
 test("compra aprovada libera 30 dias no plano mensal",()=>{
@@ -122,7 +123,7 @@ test("integração simulada: compra mensal aprovada localiza a conta e grava ent
   CAKTO_MONTHLY_PRODUCT_ID:"139cd636-904e-4f86-af2b-e32a7d306b27",
   CAKTO_YEARLY_PRODUCT_ID:"620e0b3b-361e-4528-98f3-24c8884a5a27",
   FIREBASE_SERVICE_ACCOUNT_EMAIL:"test-service@example.iam.gserviceaccount.com",
-  FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY:"not-used-by-mock",
+  FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY:generateKeyPairSync("rsa",{modulusLength:2048}).privateKey.export({type:"pkcs8",format:"pem"}),
   FIREBASE_DATABASE_URL:"https://example-rtdb.invalid",
   EVENTS:{async get(k){return kv.get(k)||null;},async put(k,v){kv.set(k,v);}}
  };
