@@ -291,3 +291,31 @@ test("integração simulada: reembolso Cakto de produto Timer Pro revoga Premium
 test("integração simulada: chargeback Cakto de produto Timer Pro revoga Premium no Firebase",async()=>{
  await assertCaktoRevocationIntegration("chargeback","chargedback");
 });
+
+
+test("staging bloqueia configuração apontada para o Firebase de produção",async()=>{
+ const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{method:"POST",body:"{}"}),{
+  TIMER_PRO_STAGING:"true",
+  FIREBASE_DATABASE_URL:"https://timer-do-palestrante-default-rtdb.firebaseio.com",
+  EVENTS:{async get(){throw new Error("KV não deveria ser acessado");}}
+ });
+ assert.equal(response.status,503);
+ assert.deepEqual(await response.json(),{error:"staging_configuration_blocked"});
+});
+
+test("staging rejeita banco Firebase diferente do projeto exclusivo de testes",async()=>{
+ const originalFetch=globalThis.fetch;
+ const env={
+  TIMER_PRO_STAGING:"true",
+  FIREBASE_DATABASE_URL:"https://outro-projeto.firebaseio.com",
+  CAKTO_WEBHOOK_SECRET:"staging-secret",
+  EVENTS:{async get(){return null;},async put(){}}
+ };
+ const timestamp=String(Math.floor(Date.now()/1000)),raw=JSON.stringify({secret:"staging-secret",event:"purchase_approved",data:[]});
+ const signature="v1="+await hmacHex("staging-secret",timestamp+"."+raw);
+ try{
+  const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{method:"POST",headers:{"X-Cakto-Timestamp":timestamp,"X-Cakto-Signature":signature},body:raw}),env);
+  assert.equal(response.status,503);
+  assert.deepEqual(await response.json(),{error:"staging_configuration_blocked"});
+ }finally{globalThis.fetch=originalFetch;}
+});
