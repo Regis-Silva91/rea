@@ -39,7 +39,14 @@ jobs:
             }
           }
           const html = fs.readFileSync('index.html', 'utf8');
-          for (const required of ['premiumGate', 'onAuthStateChanged', 'entitlements/', 'emailVerified', 'expiresAt']) {
+const sw = fs.readFileSync('service-worker.js', 'utf8');
+          if (sw.includes("caches.match('./index.html')") || sw.includes("c.put('./index.html'")) {
+            throw new Error('Premium app page must not be available from offline cache');
+          }
+          if (!sw.includes('status:503') || !sw.includes("cache:'no-store'")) {
+            throw new Error('Offline access must fail closed until subscription can be verified');
+          }
+                    for (const required of ['premiumGate', 'onAuthStateChanged', 'entitlements/', 'emailVerified', 'expiresAt']) {
             if (!html.includes(required)) throw new Error('Missing Premium gate check: ' + required);
           }
           const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(s => s.trim());
