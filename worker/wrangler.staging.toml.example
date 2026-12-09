@@ -1,0 +1,19 @@
+name = "timer-pro-staging"
+main = "src/index.js"
+compatibility_date = "2026-12-09"
+
+# Crie um KV namespace exclusivo para staging no Cloudflare e substitua o ID abaixo.
+[[kv_namespaces]]
+binding = "EVENTS"
+id = "SUBSTITUIR_PELO_ID_DO_KV_TIMER_PRO_STAGING"
+
+[vars]
+TIMER_PRO_STAGING = "true"
+FIREBASE_DATABASE_URL = "https://timer-pro-testes-default-rtdb.firebaseio.com"
+CAKTO_MONTHLY_PRODUCT_ID = "timer-pro-staging-monthly"
+CAKTO_YEARLY_PRODUCT_ID = "timer-pro-staging-yearly"
+
+# Defina estes segredos separadamente no Worker de staging:
+# CAKTO_WEBHOOK_SECRET
+# FIREBASE_SERVICE_ACCOUNT_EMAIL
+# FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY
