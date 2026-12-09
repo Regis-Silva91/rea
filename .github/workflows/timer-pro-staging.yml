@@ -1,0 +1,25 @@
+name: Timer Pro staging isolated tests
+
+on:
+  push:
+    branches:
+      - timer-pro-staging
+    paths:
+      - "worker/**"
+      - ".github/workflows/timer-pro-staging.yml"
+
+jobs:
+  isolated-worker-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated Worker tests
+        run: npm test
