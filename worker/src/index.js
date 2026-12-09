@@ -2,6 +2,8 @@ const json=(v,s=200)=>new Response(JSON.stringify(v),{status:s,headers:{"content
 const DAY=86400000;
 const PAID_EVENTS=new Set(["purchase_approved","subscription_renewed","subscription_late_recovered"]);
 const REVOKE_EVENTS=new Set(["refund","chargeback"]);
+const LIFECYCLE_EVENTS=new Set(["subscription_canceled","subscription_paused","subscription_late","subscription_renewal_refused","subscription_resumed"]);
+const MUTATING_EVENTS=new Set([...PAID_EVENTS,...REVOKE_EVENTS,...LIFECYCLE_EVENTS]);
 const norm=x=>String(x||"").trim().toLowerCase();
 function addPlanPeriod(timestamp,plan){
   const d=new Date(timestamp),year=d.getUTCFullYear(),month=d.getUTCMonth(),day=d.getUTCDate();
@@ -20,6 +22,8 @@ function resolvePlan(productId,env){
 const isCaktoTestFixture=d=>d?.product?.id==="cd287b31-d4b7-4e94-858a-96e05ce2f4a2";
 const isActive=(v,now=Date.now())=>!!(v&&v.active===true&&Number(v.expiresAt)>now);
 function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
+  // Defense in depth: no state-changing event is allowed without a recognized Timer Pro plan.
+  if(MUTATING_EVENTS.has(event)&&!plan)return null;
   const previous={...old};
   const expiresAt=Number(previous.expiresAt)||0;
   const hasPaidAccess=previous.active===true&&expiresAt>now;
@@ -85,10 +89,15 @@ async function processOrder(event,d,e){
     console.info("Cakto paid event without paid status ignored; entitlement unchanged");
     return;
   }
-  // Only configured Timer Pro products can alter entitlements. Cakto's
-  // synthetic test product (or any unrelated product) is acknowledged safely.
-  if(PAID_EVENTS.has(event)&&!plan){
-    console.info("Cakto test or unconfigured product ignored; entitlement unchanged");
+  // Ignore non-entitlement events before touching Firebase.
+  if(!MUTATING_EVENTS.has(event)){
+    await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
+    return;
+  }
+  // Every event capable of changing Premium must identify one of the two
+  // configured Timer Pro products, including refunds and subscription events.
+  if(!plan){
+    console.info("Cakto event for test or unconfigured product ignored; entitlement unchanged");
     await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
     return;
   }
