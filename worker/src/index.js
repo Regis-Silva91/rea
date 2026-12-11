@@ -118,6 +118,18 @@ export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,is
 export default {async fetch(req,env){
   const u=new URL(req.url);
   if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});
+  if(req.method==="GET"&&u.pathname==="/firebase-check"){
+    if(env.TIMER_PRO_STAGING!=="true"||!String(env.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb"))return json({error:"staging_only"},404);
+    try{
+      const token=await firebaseToken(env);
+      const intents=await db(env,token,"checkoutIntents");
+      const testRecordFound=Object.values(intents||{}).some(v=>norm(v?.email)==="staging.teste@example.com");
+      return json({service:"timer-pro-staging",firebase:"connected",checkoutIntentsReadable:true,testRecordFound});
+    }catch(err){
+      console.error("Staging Firebase check failed:",String(err.message||err));
+      return json({service:"timer-pro-staging",firebase:"error",checkoutIntentsReadable:false,testRecordFound:false},502);
+    }
+  }
   if(req.method!=="POST"||u.pathname!=="/webhooks/cakto")return json({error:"not_found"},404);
   if(env.TIMER_PRO_STAGING==="true"&&!String(env.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb"))return json({error:"staging_configuration_blocked"},503);
   try{
