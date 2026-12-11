@@ -130,6 +130,40 @@ export default {async fetch(req,env){
       return json({service:"timer-pro-staging",firebase:"error",checkoutIntentsReadable:false,testRecordFound:false},502);
     }
   }
+  // Temporary staging-only entitlement write/restore test. Never available in production.
+  const stagingTestPath = u.pathname;
+  if(stagingTestPath==="/__staging-premium-write"||stagingTestPath==="/__staging-premium-restore"){
+    if(req.method!=="POST")return json({error:"method_not_allowed"},405);
+    if(env.TIMER_PRO_STAGING!=="true"||!String(env.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb")||String(env.FIREBASE_DATABASE_URL||"").includes("timer-do-palestrante-default-rtdb"))return json({error:"staging_only"},404);
+    const supplied=req.headers.get("Authorization")||"";
+    const expected="Bearer "+String(env.STAGING_TEST_TOKEN||"");
+    if(!env.STAGING_TEST_TOKEN||!constantTimeEqual(supplied,expected))return json({error:"unauthorized"},401);
+    const backupKey="staging-premium-backup-v1";
+    const uid="staging-test-user-001";
+    try{
+      const token=await firebaseToken(env);
+      if(stagingTestPath==="/__staging-premium-write"){
+        const existing=await env.EVENTS.get(backupKey);
+        if(existing)return json({error:"test_already_started_or_restore_pending"},409);
+        const previous=await db(env,token,"entitlements/"+uid);
+        const backup={existed:previous!==null&&previous!==undefined,value:previous??null,createdAt:new Date().toISOString()};
+        await env.EVENTS.put(backupKey,JSON.stringify(backup),{expirationTtl:604800});
+        const premium={active:true,plan:"monthly",expiresAt:Date.now()+3600000,cancelAtPeriodEnd:false,billingStatus:"active",updatedAt:new Date().toISOString(),reason:"staging_write_test",lastOrderId:"staging-write-test-only"};
+        await db(env,token,"entitlements/"+uid,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(premium)});
+        return json({service:"timer-pro-staging",write:"success",targetUid:uid,plan:"monthly",expiresInMinutes:60,backupStored:true});
+      }
+      const raw=await env.EVENTS.get(backupKey);
+      if(!raw)return json({error:"backup_not_found_or_expired"},404);
+      const backup=JSON.parse(raw);
+      if(backup.existed)await db(env,token,"entitlements/"+uid,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(backup.value)});
+      else await db(env,token,"entitlements/"+uid,{method:"DELETE"});
+      await env.EVENTS.delete(backupKey);
+      return json({service:"timer-pro-staging",restore:"success",targetUid:uid,previousEntitlementRestored:backup.existed});
+    }catch(err){
+      console.error("Staging entitlement test failed:",String(err.message||err));
+      return json({error:"staging_test_failed"},502);
+    }
+  }
   if(req.method!=="POST"||u.pathname!=="/webhooks/cakto")return json({error:"not_found"},404);
   if(env.TIMER_PRO_STAGING==="true"&&!String(env.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb"))return json({error:"staging_configuration_blocked"},503);
   try{
