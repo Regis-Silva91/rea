@@ -137,7 +137,7 @@ export default {async fetch(req,env){
     if(env.TIMER_PRO_STAGING!=="true"||!String(env.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb")||String(env.FIREBASE_DATABASE_URL||"").includes("timer-do-palestrante-default-rtdb"))return json({error:"staging_only"},404);
     const supplied=req.headers.get("Authorization")||"";
     const expected="Bearer "+String(env.STAGING_TEST_TOKEN||"");
-    if(!env.STAGING_TEST_TOKEN||!constantTimeEqual(supplied,expected))return json({error:"unauthorized"},401);
+    if(!env.STAGING_TEST_TOKEN||!constantTimeEqual(supplied,expected))return json({error:"unauthorized",tokenConfigured:Boolean(env.STAGING_TEST_TOKEN),expectedLength:expected.length,suppliedLength:supplied.length},401);
     const backupKey="staging-premium-backup-v1";
     const uid="staging-test-user-001";
     try{
