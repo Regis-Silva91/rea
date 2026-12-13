@@ -243,7 +243,7 @@ test("endpoint aceita assinatura oficial da Cakto e ignora o produto fictício d
   EVENTS:{async get(){return null;},async put(key,value){stored.push({key,value});}}
  });
  assert.equal(response.status,200);
- assert.deepEqual(await response.json(),{received:true});
+ assert.deepEqual(await response.json(),{received:true,testFixture:true});
  assert.deepEqual(stored,[]);
 });
 
