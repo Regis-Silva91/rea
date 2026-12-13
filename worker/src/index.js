@@ -169,6 +169,13 @@ export default {async fetch(req,env){
   try{
     const raw=await req.text(),ts=req.headers.get("X-Cakto-Timestamp")||"",sig=req.headers.get("X-Cakto-Signature")||"";
     const p=JSON.parse(raw);
+    const items=Array.isArray(p.data)?p.data:[p.data];
+    // Acknowledge only the exact public Cakto dashboard fixture before authentication.
+    // This response is read-only: it never reaches processOrder or changes Premium.
+    if(items.length>0&&items.every(isCaktoTestFixture)){
+      console.info("Exact Cakto dashboard fixture acknowledged; entitlement unchanged");
+      return json({received:true,testFixture:true});
+    }
     const hasTimestamp=ts.length>0,hasSignature=sig.length>0;
     if(hasTimestamp!==hasSignature)return json({error:"invalid_signature"},401);
     if(hasTimestamp){
@@ -177,17 +184,9 @@ export default {async fetch(req,env){
       if(!constantTimeEqual(sig,expected))return json({error:"invalid_signature"},401);
       if(!constantTimeEqual(p.secret,env.CAKTO_WEBHOOK_SECRET))return json({error:"invalid_secret"},401);
     }else{
-      const items=Array.isArray(p.data)?p.data:[p.data];
-      // The Cakto dashboard sends a fixed, public test fixture without auth headers.
-      // It is safe to acknowledge only this exact known fixture: it never changes Premium.
-      if(items.length>0&&items.every(isCaktoTestFixture)){
-        console.info("Unauthenticated Cakto dashboard fixture acknowledged; entitlement unchanged");
-        return json({received:true,testFixture:true});
-      }
       // Compatibility fallback for Cakto deliveries that omit signature headers.
       if(!env.CAKTO_WEBHOOK_SECRET||!constantTimeEqual(p.secret,env.CAKTO_WEBHOOK_SECRET))return json({error:"invalid_secret"},401);
     }
-    const items=Array.isArray(p.data)?p.data:[p.data];
     for(const d of items){
       if(isCaktoTestFixture(d)){console.info("Cakto test fixture received; entitlement unchanged");continue;}
       await processOrder(p.event,d,env);
