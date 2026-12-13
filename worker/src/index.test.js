@@ -352,6 +352,27 @@ test("endpoint reconhece o fixture fixo de teste da Cakto sem headers e sem alte
  assert.equal(kvCalls,0);
 });
 
+test("endpoint reconhece fixture exato da Cakto mesmo com headers incompletos, sem alterar Premium",async()=>{
+ let kvCalls=0;
+ const payload={event:"purchase_approved",data:{
+  id:"order-id-can-change",
+  status:"paid",
+  customer:{email:"john.doe@example.com"},
+  product:{id:"ff3fdf61-e88f-43b5-982a-32d50f112414",name:"Produto Teste"}
+ }};
+ const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{
+  method:"POST",
+  headers:{"content-type":"application/json","X-Cakto-Timestamp":String(Math.floor(Date.now()/1000))},
+  body:JSON.stringify(payload)
+ }),{
+  CAKTO_WEBHOOK_SECRET:"staging-webhook-secret",
+  EVENTS:{async get(){kvCalls++;return null;},async put(){kvCalls++;}}
+ });
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{received:true,testFixture:true});
+ assert.equal(kvCalls,0);
+});
+
 test("endpoint não aceita apenas um dos dois headers HMAC",async()=>{
  const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{
   method:"POST",headers:{"content-type":"application/json","X-Cakto-Timestamp":String(Math.floor(Date.now()/1000))},
