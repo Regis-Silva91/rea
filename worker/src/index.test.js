@@ -86,11 +86,13 @@ test("evento não pago não reativa acesso revogado por reembolso",()=>{
  assert.equal(v.active,false);
 });
 
-test("payload fixo de teste da Cakto é reconhecido somente quando todos os campos coincidem",()=>{
- const fixture={id:"e36c32ce-3696-4456-bc4e-768f79c28911",status:"paid",customer:{email:"john.doe@example.com"},product:{id:"ff3fdf61-e88f-43b5-982a-32d50f112414",name:"Produto Teste"}};
+test("payload de teste da Cakto aceita IDs de pedido variáveis, mas exige produto e comprador fictícios exatos",()=>{
+ const fixture={id:"f7bc81af-312c-450d-8d82-6420386f8133",status:"paid",customer:{email:"john.doe@example.com"},product:{id:"ff3fdf61-e88f-43b5-982a-32d50f112414",name:"Produto Teste"}};
  assert.equal(isCaktoTestFixture(fixture),true);
+ assert.equal(isCaktoTestFixture({...fixture,id:"outro-pedido"}),true);
  assert.equal(isCaktoTestFixture({...fixture,product:{...fixture.product,id:"139cd636-904e-4f86-af2b-e32a7d306b27"}}),false);
- assert.equal(isCaktoTestFixture({...fixture,id:"outro-pedido"}),false);
+ assert.equal(isCaktoTestFixture({...fixture,customer:{email:"cliente-real@example.com"}}),false);
+ assert.equal(isCaktoTestFixture({...fixture,status:"pending"}),false);
 });
 
 
