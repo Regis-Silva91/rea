@@ -86,9 +86,11 @@ test("evento não pago não reativa acesso revogado por reembolso",()=>{
  assert.equal(v.active,false);
 });
 
-test("payload fixo de teste da Cakto é reconhecido sem simular compra",()=>{
- assert.equal(isCaktoTestFixture({product:{id:"cd287b31-d4b7-4e94-858a-96e05ce2f4a2"}}),true);
- assert.equal(isCaktoTestFixture({product:{id:"139cd636-904e-4f86-af2b-e32a7d306b27"}}),false);
+test("payload fixo de teste da Cakto é reconhecido somente quando todos os campos coincidem",()=>{
+ const fixture={id:"e36c32ce-3696-4456-bc4e-768f79c28911",status:"paid",customer:{email:"john.doe@example.com"},product:{id:"ff3fdf61-e88f-43b5-982a-32d50f112414",name:"Produto Teste"}};
+ assert.equal(isCaktoTestFixture(fixture),true);
+ assert.equal(isCaktoTestFixture({...fixture,product:{...fixture.product,id:"139cd636-904e-4f86-af2b-e32a7d306b27"}}),false);
+ assert.equal(isCaktoTestFixture({...fixture,id:"outro-pedido"}),false);
 });
 
 
@@ -334,10 +336,10 @@ test("endpoint reconhece o fixture fixo de teste da Cakto sem headers e sem alte
  const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{
   method:"POST",headers:{"content-type":"application/json"},
   body:JSON.stringify({secret:"valor-ficticio-do-template",event:"purchase_approved",data:{
-   id:"cakto-dashboard-test",
+   id:"e36c32ce-3696-4456-bc4e-768f79c28911",
    status:"paid",
    customer:{email:"john.doe@example.com"},
-   product:{id:"cd287b31-d4b7-4e94-858a-96e05ce2f4a2"}
+   product:{id:"ff3fdf61-e88f-43b5-982a-32d50f112414",name:"Produto Teste"}
   }})
  }),{
   CAKTO_WEBHOOK_SECRET:"staging-webhook-secret",
