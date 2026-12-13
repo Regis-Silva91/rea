@@ -293,6 +293,70 @@ test("integração simulada: chargeback Cakto de produto Timer Pro revoga Premiu
 });
 
 
+test("endpoint aceita fallback pelo secret do payload quando a Cakto omite os headers",async()=>{
+ const secret="staging-webhook-secret";
+ const stored=[];
+ const payload={secret,event:"purchase_approved",data:{
+  id:"fallback-unknown-product",
+  status:"paid",
+  customer:{email:"comprador@example.com"},
+  product:{id:"produto-nao-configurado"}
+ }};
+ const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{
+  method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)
+ }),{
+  TIMER_PRO_STAGING:"true",
+  FIREBASE_DATABASE_URL:"https://timer-pro-testes-default-rtdb.firebaseio.com",
+  CAKTO_WEBHOOK_SECRET:secret,
+  CAKTO_MONTHLY_PRODUCT_ID:"monthly-real",
+  CAKTO_YEARLY_PRODUCT_ID:"yearly-real",
+  EVENTS:{async get(){return null;},async put(key,value){stored.push({key,value});}}
+ });
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{received:true});
+ assert.deepEqual(stored,[{key:"fallback-unknown-product:purchase_approved",value:"ignored"}]);
+});
+
+test("endpoint rejeita fallback quando o secret do payload não corresponde",async()=>{
+ const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({secret:"secret-incorreto",event:"purchase_approved",data:{id:"bad-secret",customer:{email:"comprador@example.com"},product:{id:"monthly-real"}}})
+ }),{
+  CAKTO_WEBHOOK_SECRET:"staging-webhook-secret",
+  EVENTS:{async get(){throw new Error("KV não deveria ser acessado");}}
+ });
+ assert.equal(response.status,401);
+ assert.deepEqual(await response.json(),{error:"invalid_secret"});
+});
+
+test("endpoint reconhece o fixture fixo de teste da Cakto sem headers e sem alterar Premium",async()=>{
+ let kvCalls=0;
+ const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{
+  method:"POST",headers:{"content-type":"application/json"},
+  body:JSON.stringify({secret:"valor-ficticio-do-template",event:"purchase_approved",data:{
+   id:"cakto-dashboard-test",
+   status:"paid",
+   customer:{email:"john.doe@example.com"},
+   product:{id:"cd287b31-d4b7-4e94-858a-96e05ce2f4a2"}
+  }})
+ }),{
+  CAKTO_WEBHOOK_SECRET:"staging-webhook-secret",
+  EVENTS:{async get(){kvCalls++;return null;},async put(){kvCalls++;}}
+ });
+ assert.equal(response.status,200);
+ assert.deepEqual(await response.json(),{received:true,testFixture:true});
+ assert.equal(kvCalls,0);
+});
+
+test("endpoint não aceita apenas um dos dois headers HMAC",async()=>{
+ const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{
+  method:"POST",headers:{"content-type":"application/json","X-Cakto-Timestamp":String(Math.floor(Date.now()/1000))},
+  body:JSON.stringify({secret:"staging-webhook-secret",event:"purchase_approved",data:[]})
+ }),{CAKTO_WEBHOOK_SECRET:"staging-webhook-secret"});
+ assert.equal(response.status,401);
+ assert.deepEqual(await response.json(),{error:"invalid_signature"});
+});
+
 test("staging bloqueia configuração apontada para o Firebase de produção",async()=>{
  const response=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/webhooks/cakto",{method:"POST",body:"{}"}),{
   TIMER_PRO_STAGING:"true",
