@@ -19,7 +19,7 @@ function resolvePlan(productId,env){
   if(id&&id===String(env.CAKTO_YEARLY_PRODUCT_ID||"").trim())return "yearly";
   return null;
 }
-const isCaktoTestFixture=d=>(d?.product?.id==="cd287b31-d4b7-4e94-858a-96e05ce2f4a2")||(d?.id==="e36c32ce-3696-4456-bc4e-768f79c28911"&&d?.status==="paid"&&d?.customer?.email==="john.doe@example.com"&&d?.product?.id==="ff3fdf61-e88f-43b5-982a-32d50f112414"&&d?.product?.name==="Produto Teste");
+const isCaktoTestFixture=d=>(d?.product?.id==="cd287b31-d4b7-4e94-858a-96e05ce2f4a2")||(d?.status==="paid"&&d?.customer?.email==="john.doe@example.com"&&d?.product?.id==="ff3fdf61-e88f-43b5-982a-32d50f112414"&&d?.product?.name==="Produto Teste");
 const isActive=(v,now=Date.now())=>!!(v&&v.active===true&&Number(v.expiresAt)>now);
 function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   // Defense in depth: no state-changing event is allowed without a recognized Timer Pro plan.
