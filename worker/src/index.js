@@ -21,6 +21,7 @@ function resolvePlan(productId,env){
 }
 const isCaktoTestFixture=d=>(d?.product?.id==="cd287b31-d4b7-4e94-858a-96e05ce2f4a2")||(d?.status==="paid"&&d?.customer?.email==="john.doe@example.com"&&d?.product?.id==="ff3fdf61-e88f-43b5-982a-32d50f112414"&&d?.product?.name==="Produto Teste");
 const isActive=(v,now=Date.now())=>!!(v&&v.active===true&&Number(v.expiresAt)>now);
+/** @param {{ [key: string]: unknown, active?: boolean, expiresAt?: number, lastOrderId?: string }} [old={}] */
 function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   // Defense in depth: no state-changing event is allowed without a recognized Timer Pro plan.
   if(MUTATING_EVENTS.has(event)&&!plan)return null;
@@ -117,7 +118,7 @@ async function processOrder(event,d,e){
 export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,isCaktoTestFixture,resolvePlan,addPlanPeriod};
 export default {async fetch(req,env){
   const u=new URL(req.url);
-  if(req.method==="GET"&&u.pathname==="/health")return json({service:"timer-pro",status:"ok"});
+  if(req.method==="GET"&&u.pathname==="/health")return json({service:env.TIMER_PRO_STAGING==="true"?"timer-pro-staging":"timer-pro",status:"ok"});
   if(req.method==="GET"&&u.pathname==="/firebase-check"){
     if(env.TIMER_PRO_STAGING!=="true"||!String(env.FIREBASE_DATABASE_URL||"").includes("timer-pro-testes-default-rtdb"))return json({error:"staging_only"},404);
     try{
@@ -197,3 +198,4 @@ export default {async fetch(req,env){
     return json({error:"processing_failed"},500);
   }
 }};
+
