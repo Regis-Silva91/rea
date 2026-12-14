@@ -4,6 +4,12 @@ import {generateKeyPairSync} from "node:crypto";
 import worker from "./index.js";
 import {transitionEntitlement,isActive,hmacHex,constantTimeEqual,isCaktoTestFixture,processOrder,resolvePlan,addPlanPeriod} from "./index.js";
 const DAY=86400000, now=Date.UTC(2026,11,4);
+test("health identifica staging sem rotular o endpoint como produção",async()=>{
+ const staging=await worker.fetch(new Request("https://timer-pro-staging.example.workers.dev/health"),{TIMER_PRO_STAGING:"true"});
+ assert.deepEqual(await staging.json(),{service:"timer-pro-staging",status:"ok"});
+ const production=await worker.fetch(new Request("https://timer-pro.example.workers.dev/health"),{});
+ assert.deepEqual(await production.json(),{service:"timer-pro",status:"ok"});
+});
 test("compra aprovada libera 30 dias no plano mensal",()=>{
  const v=transitionEntitlement({},"purchase_approved","monthly",now,"o1");
  assert.equal(v.active,true);assert.equal(v.plan,"monthly");assert.equal(v.expiresAt,Date.UTC(2027,0,4));
@@ -408,3 +414,4 @@ test("staging rejeita banco Firebase diferente do projeto exclusivo de testes",a
   assert.deepEqual(await response.json(),{error:"staging_configuration_blocked"});
  }finally{globalThis.fetch=originalFetch;}
 });
+
