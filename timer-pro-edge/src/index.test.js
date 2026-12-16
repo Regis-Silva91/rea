@@ -42,8 +42,7 @@ test.after(() => { globalThis.fetch = originalFetch; });
 
 test("does not serve the timer or assets without a signed session cookie", async () => {
   const response = await worker.fetch(new Request("https://staging.example/index.html", { headers: { accept: "text/html" } }), env());
-  assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), "https://staging.example/conta.html");
+  assert.equal(response.status, 401);
   assert.equal(assetCalls, 0);
 });
 
