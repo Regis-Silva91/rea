@@ -121,6 +121,23 @@ test("does not issue a session when Firebase entitlement is inactive", async () 
 });
 
 
+test("refuses production or non-staging Firebase configuration", async () => {
+  const e = env();
+  e.FIREBASE_PROJECT_ID = "timer-do-palestrante";
+  e.FIREBASE_AUTH_DOMAIN = "timer-do-palestrante.firebaseapp.com";
+  e.FIREBASE_DATABASE_URL = "https://timer-do-palestrante-default-rtdb.firebaseio.com";
+  const publicConfig = await worker.fetch(new Request("https://staging.example/public-config"), e);
+  assert.equal(publicConfig.status, 503);
+  assert.deepEqual(await publicConfig.json(), { error: "firebase_staging_project_mismatch" });
+
+  const cookie = await createSessionCookie("uid-premium-test", "firebase-test-id-token", e.SESSION_SECRET);
+  const protectedAsset = await worker.fetch(new Request("https://staging.example/index.html", {
+    headers: { cookie: "timer_pro_session=" + cookie }
+  }), e);
+  assert.equal(protectedAsset.status, 503);
+  assert.equal(assetCalls, 0);
+});
+
 test("gateway Firebase sync uses only server-provided staging config", async () => {
   const source = await readFile(new URL("../site/firebase-sync.js", import.meta.url), "utf8");
   assert.match(source, /fetch\('\/public-config'/);
