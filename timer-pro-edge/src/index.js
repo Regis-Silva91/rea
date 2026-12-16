@@ -7,7 +7,7 @@ const json = (value, status = 200, headers = {}) => new Response(JSON.stringify(
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
 });
 const base64url = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes)))
-  .replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  .replace(/=/g, "").replaceAll("+", "-").replaceAll("/", "_");
 const decodeBase64url = (value) => {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
   return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), c => c.charCodeAt(0));
@@ -58,7 +58,7 @@ async function verifySessionCookie(value, secret, now = Date.now()) {
 }
 function privateKeyBytes(value) {
   const pem = String(value || "").trim().replace(/^["']|["']$/g, "").replace(/\\n/g, "\n");
-  const body = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----/g, "").replace(/\\s/g, "");
+  const body = pem.replace("-----BEGIN PRIVATE KEY-----", "").replace("-----END PRIVATE KEY-----", "").replaceAll("\\r", "").replaceAll("\\n", "").replaceAll(" ", "").replaceAll("\\t", "");
   if (!body || !/^[A-Za-z0-9+/]*={0,2}$/.test(body)) throw new Error("Firebase service-account key is not valid PKCS8 PEM");
   return Uint8Array.from(atob(body), c => c.charCodeAt(0));
 }
@@ -105,7 +105,7 @@ async function verifyFirebaseIdToken(idToken, env) {
 async function readEntitlement(uid, env) {
   if (!env.FIREBASE_DATABASE_URL) throw new Error("Firebase database URL is not configured");
   const token = await getAdminAccessToken(env);
-  const url = env.FIREBASE_DATABASE_URL.replace(/\\/+$/, "") + "/entitlements/" + encodeURIComponent(uid) + ".json?access_token=" + encodeURIComponent(token);
+  let databaseUrl = env.FIREBASE_DATABASE_URL; while (databaseUrl.endsWith("/")) databaseUrl = databaseUrl.slice(0, -1);\n  const url = databaseUrl + "/entitlements/" + encodeURIComponent(uid) + ".json?access_token=" + encodeURIComponent(token);
   const response = await fetch(url, { headers: { "cache-control": "no-store" } });
   if (!response.ok) throw new Error("Firebase entitlement lookup failed: " + response.status);
   return response.json();
@@ -134,7 +134,7 @@ async function createSession(request, env) {
   const match = authorization.match(/^Bearer\\s+(.+)$/i);
   if (!match) return json({ error: "missing_firebase_token" }, 401);
   try {
-    const user = await verifyFirebaseIdToken(match[1], env);
+    if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) throw new Error("Session signing secret is missing or too short");\n    const user = await verifyFirebaseIdToken(idToken, env);
     if (!user) return json({ error: "invalid_or_unverified_account" }, 401);
     if (!(await hasPremium(user.uid, env))) return json({ error: "premium_required" }, 403);
     const cookie = await createSessionCookie(user.uid, env.SESSION_SECRET);
