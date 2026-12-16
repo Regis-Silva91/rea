@@ -110,6 +110,115 @@ async function hasPremium(uid, idToken, env, now = Date.now()) {
   const value = await readEntitlement(uid, idToken, env);
   return !!(value && value.active === true && Number.isFinite(Number(value.expiresAt)) && Number(value.expiresAt) > now);
 }
+
+function encodeBase64UrlText(value) {
+  return base64url(new TextEncoder().encode(value));
+}
+async function firebaseAdminAccessToken(env) {
+  if (!env.FIREBASE_STAGING_SERVICE_ACCOUNT_JSON) throw new Error("Staging service account secret is not configured");
+  let account;
+  try { account = JSON.parse(env.FIREBASE_STAGING_SERVICE_ACCOUNT_JSON); }
+  catch { throw new Error("Staging service account secret is invalid JSON"); }
+  if (account.project_id !== "timer-pro-testes" || !account.client_email || !account.private_key) {
+    throw new Error("Service account is not scoped to the staging Firebase project");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const header = encodeBase64UrlText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = encodeBase64UrlText(JSON.stringify({
+    iss: account.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.database",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 300
+  }));
+  const unsigned = header + "." + claims;
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const keyBytes = Uint8Array.from(atob(pem), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", keyBytes, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));
+  const assertion = unsigned + "." + base64url(signature);
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=" + encodeURIComponent(assertion)
+  });
+  if (!response.ok) throw new Error("Staging Firebase admin token exchange failed");
+  const result = await response.json();
+  if (typeof result.access_token !== "string" || !result.access_token) throw new Error("Staging Firebase admin token was not returned");
+  return result.access_token;
+}
+async function adminDatabaseRequest(path, accessToken, env, options = {}) {
+  validateStagingFirebaseConfig(env);
+  const base = env.FIREBASE_DATABASE_URL.replace(/\\/+$/, "");
+  const response = await fetch(base + "/" + path + ".json?access_token=" + encodeURIComponent(accessToken), {
+    ...options,
+    headers: { "content-type": "application/json", ...(options.headers || {}) }
+  });
+  if (!response.ok) throw new Error("Staging Firebase admin database request failed: " + response.status);
+  if (response.status === 204) return null;
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+function stagingTestSecretMatches(request, env) {
+  const expected = env.STAGING_PREMIUM_TEST_SECRET || "";
+  const supplied = request.headers.get("x-staging-test-secret") || "";
+  if (expected.length < 32 || supplied.length !== expected.length) return false;
+  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(expected))
+    .then(a => crypto.subtle.digest("SHA-256", new TextEncoder().encode(supplied))
+      .then(b => {
+        const aa = new Uint8Array(a), bb = new Uint8Array(b);
+        let diff = 0;
+        for (let i = 0; i < aa.length; i++) diff |= aa[i] ^ bb[i];
+        return diff === 0;
+      }));
+}
+async function stagingPremiumTest(request, env, action) {
+  const url = new URL(request.url);
+  if (request.headers.get("origin") !== url.origin) return json({ error: "invalid_origin" }, 403);
+  if (!(await stagingTestSecretMatches(request, env))) return json({ error: "staging_test_unauthorized" }, 401);
+  if (!env.STAGING_TEST_EMAIL) return json({ error: "staging_test_email_not_configured" }, 503);
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) return json({ error: "missing_firebase_token" }, 401);
+  try {
+    const user = await verifyFirebaseIdToken(match[1].trim(), env);
+    if (!user || user.email.toLowerCase() !== env.STAGING_TEST_EMAIL.trim().toLowerCase()) {
+      return json({ error: "staging_test_account_not_allowed" }, 403);
+    }
+    const accessToken = await firebaseAdminAccessToken(env);
+    const uid = user.uid;
+    const backupPath = "stagingPremiumTestBackups/" + encodeURIComponent(uid);
+    const entitlementPath = "entitlements/" + encodeURIComponent(uid);
+    if (action === "grant") {
+      const existingBackup = await adminDatabaseRequest(backupPath, accessToken, env);
+      if (existingBackup !== null) return json({ error: "staging_test_grant_already_exists" }, 409);
+      const previous = await adminDatabaseRequest(entitlementPath, accessToken, env);
+      await adminDatabaseRequest(backupPath, accessToken, env, {
+        method: "PUT",
+        body: JSON.stringify({ existed: previous !== null, previous, createdAt: Date.now() })
+      });
+      const expiresAt = Date.now() + 60 * 60 * 1000;
+      await adminDatabaseRequest(entitlementPath, accessToken, env, {
+        method: "PUT",
+        body: JSON.stringify({ active: true, expiresAt, source: "staging-manual-test" })
+      });
+      return json({ ok: true, active: true, expiresAt, durationMinutes: 60 });
+    }
+    const backup = await adminDatabaseRequest(backupPath, accessToken, env);
+    if (backup === null) return json({ error: "staging_test_backup_not_found" }, 409);
+    if (backup.existed) {
+      await adminDatabaseRequest(entitlementPath, accessToken, env, { method: "PUT", body: JSON.stringify(backup.previous) });
+    } else {
+      await adminDatabaseRequest(entitlementPath, accessToken, env, { method: "DELETE" });
+    }
+    await adminDatabaseRequest(backupPath, accessToken, env, { method: "DELETE" });
+    return json({ ok: true, restored: true });
+  } catch (error) {
+    console.error("Staging Premium test operation failed:", String(error.message || error));
+    return json({ error: "staging_premium_test_failed" }, 503);
+  }
+}
+
 async function serveAsset(request, env) {
   const response = await env.ASSETS.fetch(request);
   const headers = noStoreHeaders(response.headers);
@@ -201,6 +310,8 @@ export default {
       return serveAsset(new Request(assetUrl, { method: "GET", headers: request.headers }), env);
     }
     if (request.method === "GET" && pathname === "/conta.html") return serveAsset(request, env);
+    if (request.method === "POST" && pathname === "/__staging/premium/grant") return stagingPremiumTest(request, env, "grant");
+    if (request.method === "POST" && pathname === "/__staging/premium/restore") return stagingPremiumTest(request, env, "restore");
     if (request.method === "POST" && pathname === "/premium/status") return premiumStatus(request, env);
     if (request.method === "POST" && pathname === "/session") return createSession(request, env);
     if (request.method === "GET" && pathname === "/session/validate") return validateSession(request, env);
