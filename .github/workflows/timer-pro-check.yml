@@ -1,7 +1,7 @@
 name: Timer Pro isolated checks
 on:
   push:
-    branches: [timer-pro-sales]
+    branches: [timer-pro-sales, timer-pro-launch-prep]
     paths:
       - "conta.html"
       - "index.html"
