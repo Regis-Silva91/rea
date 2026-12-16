@@ -3,13 +3,13 @@
  */
 (function(){
 'use strict';
-const cfgKey='speakerTimer_firebase_config_v1', roomKey='speakerTimer_room_v1';
-const FIREBASE_CONFIG={"apiKey":"AIzaSyDUaOfW2_IvhbyFJdqUnurFzg6Un7eJ55E","authDomain":"timer-do-palestrante.firebaseapp.com","databaseURL":"https://timer-do-palestrante-default-rtdb.firebaseio.com","projectId":"timer-do-palestrante","storageBucket":"timer-do-palestrante.firebasestorage.app","messagingSenderId":"800417788959","appId":"1:800417788959:web:6a2a998437a621f9f7112a"};
+const roomKey='speakerTimer_room_v1';
+let serverConfigPromise=null;
 const $=id=>document.getElementById(id);
 let db=null,ref=null,connected=false,ignoreRemote=false,readyToPublish=false;
 let activeRoom='',connectionRef=null;
 function status(t){const el=$('remoteStatus');if(el)el.textContent=t}
-function loadConfig(){try{const saved=JSON.parse(localStorage.getItem(cfgKey)||'null');return configReady(saved)?saved:FIREBASE_CONFIG}catch{return FIREBASE_CONFIG}}
+async function loadConfig(){if(!serverConfigPromise){serverConfigPromise=fetch('/public-config',{cache:'no-store'}).then(async response=>{if(!response.ok)throw new Error('Configuração Firebase de staging indisponível.');const config=await response.json();if(!configReady(config))throw new Error('Configuração Firebase inválida.');return config;});}return serverConfigPromise;}
 function room(){return new URLSearchParams(location.search).get('room')||localStorage.getItem(roomKey)||''}
 function randomRoom(){const b=new Uint8Array(32);crypto.getRandomValues(b);return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
 function validRoom(r){return typeof r==='string'&&/^[a-f0-9]{64}$/.test(r)}
@@ -58,37 +58,29 @@ function persistRoom(r){
  if(share)share.value=shareUrl(r);
 }
 window.remoteTimerSync={
- setup(){
-  const c=loadConfig(),r=room();
-  const config=$('firebaseConfig');if(config)config.value=JSON.stringify(c,null,2);
+ async setup(){
+  let c;try{c=await loadConfig()}catch(e){status(e.message);return}
+  const r=room();
+  const config=$('firebaseConfig');if(config){config.value=JSON.stringify(c,null,2);config.readOnly=true;}
   if(r){
    persistRoom(r);
    if(configReady(c))init(c,r,false);
    else status('Sala identificada. Salve a configuração Firebase para conectar este dispositivo.');
   }
  },
- saveConfig(){
-  try{
-   const c=JSON.parse($('firebaseConfig').value);
-   if(!configReady(c))throw new Error('Faltam apiKey, databaseURL ou projectId.');
-   new URL(c.databaseURL);
-   localStorage.setItem(cfgKey,JSON.stringify(c));
-   status('Configuração salva neste dispositivo. Agora crie uma sala ou entre com um link.');
-  }catch(e){status('Configuração inválida: '+e.message)}
- },
- createRoom(){
-  const c=loadConfig();
+ saveConfig(){status('A configuração Firebase é fornecida com segurança pelo servidor deste ambiente e não pode ser alterada aqui.')},
+ async createRoom(){
+  let c;try{c=await loadConfig()}catch(e){status(e.message);return}
   if(!configReady(c)){status('Cole e salve primeiro a configuração Firebase.');return}
   const r=randomRoom();persistRoom(r);
   if(init(c,r,true))status('Preparando uma nova sala segura…');
  },
- joinRoom(){
+ async joinRoom(){
   const raw=$('roomCode').value.trim();
   const parsed=(()=>{try{return new URL(raw)}catch{return null}})();
   const r=parsed?parsed.searchParams.get('room'):raw;
   if(!validRoom(r)){status('Código/link inválido. Use o link completo ou o código de 64 caracteres.');return}
-  const c=loadConfig();
-  if(!configReady(c)){status('Salve primeiro a configuração Firebase neste dispositivo.');return}
+  let c;try{c=await loadConfig()}catch(e){status(e.message);return}
   persistRoom(r);
   if(init(c,r,false))status('Conectando à sala…');
  },
