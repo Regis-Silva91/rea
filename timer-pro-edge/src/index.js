@@ -177,6 +177,7 @@ export default {
         appId: env.FIREBASE_APP_ID
       });
     }
+    if (request.method === "GET" && pathname === "/conta") return Response.redirect(new URL("/conta.html" + url.search, url), 302);
     if (request.method === "GET" && pathname === "/conta.html") return serveAsset(request, env);
     if (request.method === "POST" && pathname === "/session") return createSession(request, env);
     if (request.method === "GET" && pathname === "/session/validate") return validateSession(request, env);
