@@ -54,7 +54,7 @@ test("issues a secure HttpOnly session only after Firebase identity and Premium 
   const cookie = response.headers.get("set-cookie");
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /Secure/);
-  assert.match(cookie, /SameSite=Strict/);
+  assert.match(cookie, /SameSite=Strict/);\n  assert.equal(cookie.includes("firebase-test-id-token"), false);
   const value = cookie.split(";")[0].split("=").slice(1).join("=");
   const session = await verifySessionCookie(value, e.SESSION_SECRET);
   assert.equal(session.uid, "uid-premium-test");
@@ -100,4 +100,13 @@ test("periodic session validation rejects an entitlement revoked after login", a
     headers: { cookie: "timer_pro_session=" + sessionCookie }
   }), e);
   assert.equal(denied.status, 403);
+});
+
+test("does not issue a session when Firebase entitlement is inactive", async () => {
+  entitlement = { active: false, expiresAt: Date.now() + 60000 };
+  const response = await worker.fetch(new Request("https://staging.example/session", {
+    method: "POST", headers: { origin: "https://staging.example", authorization: "Bearer valid-firebase-token" }
+  }), env());
+  assert.equal(response.status, 403);
+  assert.equal(response.headers.get("set-cookie"), null);
 });
