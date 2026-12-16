@@ -80,6 +80,18 @@ async function findIntent(e,t,email){
   if(!r.ok)throw Error("Firebase intent lookup failed: "+r.status);
   return r.json();
 }
+async function readEntitlementWithEtag(e,t,path){
+  const url=e.FIREBASE_DATABASE_URL.replace(/\\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t);
+  const r=await fetch(url,{headers:{"X-Firebase-ETag":"true"}});
+  if(!r.ok)throw Error("Firebase entitlement read failed: "+r.status);
+  const etag=r.headers.get("ETag");
+  if(!etag)throw Error("Firebase did not return an ETag; refusing a non-atomic entitlement update");
+  return {value:await r.json(),etag,url};
+}
+async function sha256Key(value){
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(value)));
+  return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
 async function processOrder(event,d,e){
   if(!d||!d.id||!d.customer?.email)throw Error("Cakto event is missing order ID or customer email");
   const key=String(d.id)+":"+event;
@@ -89,13 +101,10 @@ async function processOrder(event,d,e){
     console.info("Cakto paid event without paid status ignored; entitlement unchanged");
     return;
   }
-  // Ignore non-entitlement events before touching Firebase.
   if(!MUTATING_EVENTS.has(event)){
     await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
     return;
   }
-  // Every event capable of changing Premium must identify one of the two
-  // configured Timer Pro products, including refunds and subscription events.
   if(!plan){
     console.info("Cakto event for test or unconfigured product ignored; entitlement unchanged");
     await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
@@ -103,14 +112,46 @@ async function processOrder(event,d,e){
   }
   const email=norm(d.customer.email),token=await firebaseToken(e);
   const intents=await findIntent(e,token,email);
-  const found=Object.entries(intents||{}).find(([,v])=>norm(v?.email)===email);
-  if(!found)throw new Error("No registered account matches the paid email");
-  const uid=found[0];
-  const path="entitlements/"+encodeURIComponent(uid),old=await db(e,token,path)||{};
-  const value=transitionEntitlement(old,event,plan,Date.now(),d.id);
-  if(!value){await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});return;}
-  await db(e,token,path,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(value)});
-  await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
+  const matches=Object.entries(intents||{}).filter(([,v])=>norm(v?.email)===email);
+  if(matches.length===0)throw new Error("No registered account matches the paid email");
+  if(matches.length!==1)throw new Error("More than one Firebase account matches the paid email; refusing ambiguous entitlement grant");
+  const uid=matches[0][0];
+  const path="entitlements/"+encodeURIComponent(uid);
+  const orderKey=await sha256Key(String(d.id));
+  const eventKey=await sha256Key(String(d.id)+":"+event);
+  // Firebase ETag + If-Match makes the entitlement transition compare-and-swap:
+  // concurrent webhook deliveries cannot both extend the same paid order.
+  for(let attempt=0;attempt<6;attempt++){
+    const current=await readEntitlementWithEtag(e,token,path);
+    const old=current.value||{};
+    const paidOrders=old.processedPaidOrders||{};
+    const eventReceipts=old.processedCaktoEvents||{};
+    if(PAID_EVENTS.has(event)&&paidOrders[orderKey]){
+      await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
+      return;
+    }
+    if(eventReceipts[eventKey]){
+      await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
+      return;
+    }
+    const value=transitionEntitlement(old,event,plan,Date.now(),d.id);
+    if(!value){
+      await e.EVENTS.put(key,"ignored",{expirationTtl:34560000});
+      return;
+    }
+    value.processedCaktoEvents={...eventReceipts,[eventKey]:Date.now()};
+    if(PAID_EVENTS.has(event))value.processedPaidOrders={...paidOrders,[orderKey]:Date.now()};
+    const response=await fetch(current.url,{
+      method:"PUT",
+      headers:{"content-type":"application/json","if-match":current.etag},
+      body:JSON.stringify(value)
+    });
+    if(response.status===412)continue;
+    if(!response.ok)throw Error("Firebase conditional entitlement write failed: "+response.status);
+    await e.EVENTS.put(key,"processed",{expirationTtl:34560000});
+    return;
+  }
+  throw new Error("Firebase entitlement changed repeatedly; webhook must be retried");
 }
 export {transitionEntitlement,isActive,hmacHex,constantTimeEqual,processOrder,isCaktoTestFixture,resolvePlan,addPlanPeriod};
 export default {async fetch(req,env){
