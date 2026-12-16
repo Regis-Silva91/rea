@@ -104,3 +104,25 @@ O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement 
 - O teste usa apenas `fetch` e KV simulados; não chama Firebase real, Cakto real, não usa dados de clientes e não movimenta dinheiro. Ele comprova o fluxo do código com respostas controladas, não a configuração/credenciais do ambiente de produção.
 - A interface do cronômetro ainda contém uma barreira JavaScript no navegador. As regras RTDB de `timerProRooms` são a proteção efetiva para sincronização e exigem Auth, e-mail verificado e entitlement ativo com vencimento futuro. Isso não impede que uma pessoa técnica altere o HTML/JavaScript localmente para usar o cronômetro sem sincronização. Não anunciar o gate do navegador como proteção inviolável.
 - O Worker de produção precisa receber a versão atualizada do código e passar por uma verificação de deploy/health antes de considerar a integração atualizada. Os botões Cakto permanecem desativados até essa etapa e a validação operacional final.
+
+
+## Auditoria de pré-lançamento (16 dez 2026)
+
+### Revisão do código e da documentação
+- Revisado o Worker atual, as regras Firebase de vendas, a sincronização, a página de conta, o service worker, a configuração Wrangler e os workflows.
+- A lógica do Worker já contém atualização condicional Firebase com ETag/If-Match, recibos de eventos/pedidos, rejeição de conta ambígua e testes de concorrência/idempotência. O commit de testes `733e72a3eb835a97d577070d336edb647ba242e0` cobre esses comportamentos com mocks; não foi necessária alteração da lógica do Worker nesta revisão.
+- Atualizado `worker/README.md` para remover instruções antigas/inconsistentes (por exemplo, período fixo de 30/365 dias) e documentar os controles atuais e as verificações ainda necessárias.
+- A configuração Wrangler aponta para um namespace KV por ID. O ID precisa ser comparado com o namespace correto no painel Cloudflare antes de qualquer implantação; não presumir que o nome do binding prova que o namespace é o certo.
+
+### Bloqueio arquitetural obrigatório
+A interface continua sendo HTML/JavaScript estático servido pelo GitHub Pages. O bloqueio Premium executado no navegador pode ser alterado por um visitante técnico; o Firebase protege os dados de sincronização, mas não impede que o código local do cronômetro seja executado sem assinatura. O service worker não resolve isso, pois também é código controlado pelo navegador.
+
+Para cumprir a política comercial Opção A de forma robusta, o app precisa deixar de ser servido como conteúdo público diretamente acessível e passar por uma camada de servidor/edge que valide a identidade Firebase e o entitlement antes de entregar os recursos do aplicativo. Também é necessário impedir o acesso direto à origem pública antiga. Isso exige mudança de hospedagem/roteamento e validação em staging; não pode ser resolvido apenas escondendo elementos da página.
+
+### Estado operacional nesta auditoria
+- GitHub: acesso disponível; testes do Worker e checks isolados passaram no commit de testes citado acima.
+- Cloudflare: não há conexão administrativa disponível nesta sessão para ler secrets/variables, confirmar KV e versão ativa, ou publicar uma implantação.
+- Firebase: não há conexão administrativa disponível nesta sessão para inspecionar Authentication e regras efetivamente publicadas.
+- Cakto: não há conexão administrativa disponível nesta sessão para inspecionar produtos, recorrência, webhook e entregas.
+- Nenhuma alteração foi feita em `main`, GitHub Pages publicado, Firebase real, Worker de produção ou painel Cakto. Nenhuma compra foi realizada.
+- **Decisão:** Timer Pro continua não liberado para venda. Manter os botões de checkout desativados até corrigir a arquitetura e concluir as validações operacionais/integradas.
