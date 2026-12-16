@@ -354,3 +354,12 @@ test("associação de conta: e-mail presente em mais de uma intenção é recusa
   assert.equal(entitlementRequests,0);
  }finally{globalThis.fetch=originalFetch;}
 });
+
+
+test("nova compra após reembolso começa imediatamente e não herda vencimento antigo",()=>{
+ const refunded={active:false,plan:"monthly",expiresAt:now+20*DAY,billingStatus:"refund",lastOrderId:"refunded-order"};
+ const renewed=transitionEntitlement(refunded,"purchase_approved","monthly",now,"new-order");
+ assert.equal(renewed.active,true);
+ assert.equal(renewed.expiresAt,Date.UTC(2027,0,4));
+ assert.equal(renewed.lastOrderId,"new-order");
+});
