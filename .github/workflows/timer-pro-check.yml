@@ -38,11 +38,10 @@ jobs:
             for (const permission of ['.read', '.write']) {
               const freeExpression = freeRoom[permission] || '';
               const premiumExpression = premiumRoom[permission] || '';
-              if (freeExpression.includes("entitlements")) {
-                throw new Error(file + ' must preserve free timerRooms access');
-              }
-              if (!premiumExpression.includes("entitlements") || !premiumExpression.includes("email_verified") || !premiumExpression.includes("expiresAt") || !premiumExpression.includes("active")) {
-                throw new Error(file + ' does not protect timerProRooms ' + permission + ' with an active verified Premium entitlement');
+              for (const [label, expression] of [['timerRooms', freeExpression], ['timerProRooms', premiumExpression]]) {
+                if (!expression.includes("entitlements") || !expression.includes("email_verified") || !expression.includes("expiresAt") || !expression.includes("active")) {
+                  throw new Error(file + ' does not protect ' + label + ' ' + permission + ' with an active verified Premium entitlement');
+                }
               }
             }
           }
