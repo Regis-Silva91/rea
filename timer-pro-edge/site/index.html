@@ -111,7 +111,7 @@ try{const isMonitor=new URLSearchParams(location.search).has('monitor');const ta
   const auth=firebase.auth();
   auth.onAuthStateChanged(user=>checkUser(user));
   lock('Verificando sua assinatura…','O acesso ao Timer Pro é exclusivo para assinantes com plano ativo. Aguarde enquanto verificamos sua conta.','Consultando autenticação e assinatura…');
-  setInterval(async()=>{try{const response=await fetch('/session/validate',{cache:'no-store',credentials:'same-origin'});if(!response.ok)lock('Sessão ou assinatura expirada','Por segurança, o Timer Pro foi bloqueado. Entre novamente e confirme sua assinatura.','A validação do servidor não autorizou o acesso.');}catch{lock('Não foi possível validar o acesso','Conecte-se à internet para continuar usando o Timer Pro.','A validação no servidor falhou.');}},30000);
+  setInterval(async()=>{try{const user=firebase.auth().currentUser;if(!user)throw new Error('Entre novamente na sua conta.');const idToken=await user.getIdToken(true);const renewal=await fetch('/session',{method:'POST',headers:{authorization:'Bearer '+idToken}});if(!renewal.ok)throw new Error('A sessão ou assinatura Premium não pôde ser renovada.');const response=await fetch('/session/validate',{cache:'no-store',credentials:'same-origin'});if(!response.ok)throw new Error('O servidor não autorizou a continuação do acesso.');}catch{lock('Sessão ou assinatura expirada','Por segurança, o Timer Pro foi bloqueado. Entre novamente e confirme sua assinatura.','A validação no servidor falhou.');}},300000);
  }catch(e){lock('Serviço de autenticação indisponível','O Timer Pro permanece bloqueado até ser possível validar uma conta e uma assinatura ativa.',e.message);}
 })();;
 </script></body></html>
