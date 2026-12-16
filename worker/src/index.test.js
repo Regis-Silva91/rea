@@ -291,3 +291,66 @@ test("integração simulada: reembolso Cakto de produto Timer Pro revoga Premium
 test("integração simulada: chargeback Cakto de produto Timer Pro revoga Premium no Firebase",async()=>{
  await assertCaktoRevocationIntegration("chargeback","chargedback");
 });
+
+
+test("concorrência: duas entregas simultâneas do mesmo pedido concedem apenas um período",async()=>{
+ const originalFetch=globalThis.fetch;
+ const kv=new Map();let entitlement=null,etag="etag-v1",successfulWrites=0;
+ const env={
+  CAKTO_MONTHLY_PRODUCT_ID:"monthly-real",CAKTO_YEARLY_PRODUCT_ID:"yearly-real",
+  FIREBASE_SERVICE_ACCOUNT_EMAIL:"test-service@example.iam.gserviceaccount.com",
+  FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY:generateKeyPairSync("rsa",{modulusLength:2048}).privateKey.export({type:"pkcs8",format:"pem"}),
+  FIREBASE_DATABASE_URL:"https://example-rtdb.invalid",
+  EVENTS:{async get(k){return kv.get(k)||null;},async put(k,v){kv.set(k,v);}}
+ };
+ globalThis.fetch=async(input,init={})=>{
+  const url=String(input);
+  if(url.includes("oauth2.googleapis.com/token"))return{ok:true,json:async()=>({access_token:"mock-firebase-token"})};
+  if(url.includes("/checkoutIntents.json"))return{ok:true,json:async()=>({"uid-teste-123":{email:"comprador@example.com"}})};
+  if(url.includes("/entitlements/uid-teste-123.json")&&(init.method||"GET")==="GET"){
+   const observedTag=etag,observedValue=entitlement;
+   await new Promise(resolve=>setTimeout(resolve,5));
+   return{ok:true,headers:{get(name){return name.toLowerCase()==="etag"?observedTag:null;}},json:async()=>observedValue};
+  }
+  if(url.includes("/entitlements/uid-teste-123.json")&&init.method==="PUT"){
+   if(init.headers["if-match"]!==etag)return{status:412,ok:false,json:async()=>null};
+   entitlement=JSON.parse(init.body);etag="etag-v2";successfulWrites++;
+   return{status:200,ok:true,json:async()=>entitlement};
+  }
+  throw new Error("Unexpected mocked Firebase request: "+url);
+ };
+ try{
+  const order={id:"pedido-concorrente-001",status:"paid",customer:{email:"comprador@example.com"},product:{id:"monthly-real"}};
+  await Promise.all([processOrder("purchase_approved",order,env),processOrder("purchase_approved",order,env)]);
+  assert.equal(successfulWrites,1,"ETag/If-Match deve permitir somente uma gravação vencedora");
+  assert.equal(entitlement.active,true);
+  assert.equal(Object.keys(entitlement.processedPaidOrders).length,1);
+ }finally{globalThis.fetch=originalFetch;}
+});
+
+test("associação de conta: e-mail presente em mais de uma intenção é recusado sem conceder Premium",async()=>{
+ const originalFetch=globalThis.fetch;let entitlementRequests=0;
+ const env={
+  CAKTO_MONTHLY_PRODUCT_ID:"monthly-real",CAKTO_YEARLY_PRODUCT_ID:"yearly-real",
+  FIREBASE_SERVICE_ACCOUNT_EMAIL:"test-service@example.iam.gserviceaccount.com",
+  FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY:generateKeyPairSync("rsa",{modulusLength:2048}).privateKey.export({type:"pkcs8",format:"pem"}),
+  FIREBASE_DATABASE_URL:"https://example-rtdb.invalid",
+  EVENTS:{async get(){return null;},async put(){}}
+ };
+ globalThis.fetch=async(input)=>{
+  const url=String(input);
+  if(url.includes("oauth2.googleapis.com/token"))return{ok:true,json:async()=>({access_token:"mock-firebase-token"})};
+  if(url.includes("/checkoutIntents.json"))return{ok:true,json:async()=>({
+   "uid-1":{email:"comprador@example.com"},"uid-2":{email:"comprador@example.com"}
+  })};
+  if(url.includes("/entitlements/")){entitlementRequests++;throw new Error("Entitlement não deveria ser alterado");}
+  throw new Error("Unexpected mocked Firebase request: "+url);
+ };
+ try{
+  await assert.rejects(processOrder("purchase_approved",{
+   id:"pedido-email-ambiguo",status:"paid",
+   customer:{email:"comprador@example.com"},product:{id:"monthly-real"}
+  },env),/More than one Firebase account matches/);
+  assert.equal(entitlementRequests,0);
+ }finally{globalThis.fetch=originalFetch;}
+});
