@@ -74,7 +74,7 @@ jobs:
           const fs = require('fs');
           for (const [htmlFile, prefix] of [['timer-pro-edge/site/index.html', 'edge-index'], ['timer-pro-edge/site/conta.html', 'edge-account']]) {
             const html = fs.readFileSync(htmlFile, 'utf8');
-            const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)].map(match => match[1]).filter(script => script.trim());
+            const scripts = html.split('<script>').slice(1).map(chunk => chunk.split('</script>')[0]).filter(script => script.trim());
             scripts.forEach((script, index) => fs.writeFileSync('/tmp/' + prefix + '-' + index + '.js', script));
           }
           NODE
