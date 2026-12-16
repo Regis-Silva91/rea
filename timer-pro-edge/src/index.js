@@ -160,8 +160,9 @@ export { createSessionCookie, verifySessionCookie, verifyFirebaseIdToken, hasPre
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/health") return json({ service: "timer-pro-edge-staging", status: "ok" });
-    if (request.method === "GET" && url.pathname === "/public-config") {
+    const pathname = decodeURIComponent(url.pathname).replace(/\\/+$/, "").toLowerCase() || "/";
+    if (request.method === "GET" && pathname === "/health") return json({ service: "timer-pro-edge-staging", status: "ok" });
+    if (request.method === "GET" && pathname === "/public-config") {
       const required = ["FIREBASE_WEB_API_KEY", "FIREBASE_AUTH_DOMAIN", "FIREBASE_DATABASE_URL", "FIREBASE_PROJECT_ID", "FIREBASE_APP_ID"];
       if (required.some(key => !env[key])) return json({ error: "firebase_public_config_incomplete" }, 503);
       try { validateStagingFirebaseConfig(env); }
@@ -176,10 +177,10 @@ export default {
         appId: env.FIREBASE_APP_ID
       });
     }
-    if (request.method === "GET" && url.pathname === "/conta.html") return serveAsset(request, env);
-    if (request.method === "POST" && url.pathname === "/session") return createSession(request, env);
-    if (request.method === "GET" && url.pathname === "/session/validate") return validateSession(request, env);
-    if (request.method === "POST" && url.pathname === "/logout") {
+    if (request.method === "GET" && pathname === "/conta.html") return serveAsset(request, env);
+    if (request.method === "POST" && pathname === "/session") return createSession(request, env);
+    if (request.method === "GET" && pathname === "/session/validate") return validateSession(request, env);
+    if (request.method === "POST" && pathname === "/logout") {
       return json({ ok: true }, 200, { "set-cookie": SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict" });
     }
     if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405);
