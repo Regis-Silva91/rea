@@ -104,6 +104,8 @@ try{const isMonitor=new URLSearchParams(location.search).has('monitor');const ta
   const configResponse=await fetch('/public-config',{cache:'no-store'});
   if(!configResponse.ok)throw new Error('Configuração Firebase de staging indisponível.');
   config=await configResponse.json();
+  const edgeCheck=await fetch('/session/validate',{cache:'no-store',credentials:'same-origin'});
+  if(!edgeCheck.ok)throw new Error('A sessão protegida do servidor expirou. Entre novamente.');
   if(!window.firebase)throw new Error('SDK Firebase não carregou.');
   if(!firebase.apps.length)firebase.initializeApp(config);
   const auth=firebase.auth();
