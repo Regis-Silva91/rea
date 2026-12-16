@@ -8,7 +8,7 @@ on:
       - "service-worker.js"
       - "database.rules.json"
       - "firebase-sales-rules.json"
-      - "worker/**"
+      - "worker/**"\n      - "timer-pro-edge/**"
       - ".github/workflows/timer-pro-check.yml"
   pull_request:
     branches: [timer-pro-sales]
