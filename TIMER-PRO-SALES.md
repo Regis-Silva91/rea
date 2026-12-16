@@ -74,10 +74,9 @@ O arquivo `worker/src/index.test.js` contém 12 testes de regras de entitlement 
 - A página comercial não deve oferecer uso offline: o service worker não armazena o HTML do app e mostra erro 503 sem conexão.
 
 ### Isolamento do produto gratuito
-- A versão gratuita continua usando `timerRooms` com as regras anteriores.
-- A versão comercial usa `timerProRooms`; leitura e gravação exigem usuário autenticado, e-mail confirmado, entitlement ativo e vencimento futuro.
-- `firebase-sync.js` na branch comercial foi alterado para usar `timerProRooms`.
-- Isso evita que a publicação das regras comerciais interrompa a versão gratuita publicada em `main`.
+- Decisão comercial Opção A: o Timer Pro inteiro exige conta autenticada, e-mail confirmado e assinatura Premium ativa; não há acesso gratuito ao cronômetro.
+- `timerProRooms` é o caminho usado pelo aplicativo comercial; `timerRooms` legado também exige entitlement Premium ativo para impedir que clientes antigos contornem o bloqueio.
+- Leitura e gravação em ambos os caminhos exigem usuário autenticado, e-mail confirmado, entitlement ativo e vencimento futuro.
 
 ### Regras de assinatura
 - Mensal e anual são identificados pelos IDs reais configurados no Worker.
