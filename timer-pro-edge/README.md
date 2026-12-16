@@ -60,3 +60,8 @@ O gateway impede o acesso ao aplicativo hospedado por esta origem sem assinatura
 ## Cache e offline
 
 O Worker envia `Cache-Control: private, no-store, no-cache` em todos os recursos protegidos. O service worker desta versão não mantém cópia offline do aplicativo. A autorização é revalidada em cada requisição protegida.
+
+
+## Primeiro build (dezembro de 2026)
+
+O primeiro build do gateway de staging é iniciado por um commit nesta branch. O comando de implantação configurado no Cloudflare usa `npx --yes wrangler@4 deploy` para fixar a versão principal do Wrangler e evitar prompts interativos.
