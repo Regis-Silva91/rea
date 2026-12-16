@@ -1,0 +1,7 @@
+name = "timer-pro"
+main = "src/index.js"
+compatibility_date = "2026-12-04"
+
+[[kv_namespaces]]
+binding = "EVENTS"
+id = "d7b41e18452f4a1cb65906527316569a"
