@@ -33,6 +33,11 @@
 <section class="card hidden" id="accountCard">
 <h1>Minha conta</h1><p id="userEmail"></p><p id="verification" class="muted"></p>
 <div class="status" id="premiumStatus">Consultando seu acesso…</div>
+<div class="card hidden" id="stagingTestTools" style="margin:14px 0 0;padding:16px;border:1px dashed #60a5fa">
+<strong>Ferramentas internas — teste de staging</strong>
+<p class="muted">Concede Premium por 60 minutos somente nesta conta e neste Firebase de testes. A restauração recupera o benefício anterior, se existia.</p>
+<div class="actions"><button class="primary" id="grantStagingPremium" type="button">Conceder Premium de teste (60 min)</button><button id="restoreStagingPremium" type="button">Restaurar acesso anterior</button></div>
+</div>
 <div class="actions"><button id="verifyEmail">Enviar confirmação de e-mail</button><button id="refresh">Atualizar acesso</button><button id="signOut">Sair</button></div>
 <div class="actions"><a id="openTimer" class="hidden" href="./index.html" style="display:inline-block;padding:11px 14px;border-radius:9px;background:#60a5fa;color:#081323;text-decoration:none;font-weight:750">Abrir Timer Pro</a></div>
 </section>
@@ -57,7 +62,32 @@ function showRegistrationSuccess(email){registrationComplete=true;$('authCard').
 function returnToLogin(){registrationComplete=false;$('successCard').classList.add('hidden');$('authCard').classList.remove('hidden');$('status').classList.remove('hidden');registerMode=false;$('formTitle').textContent='Entrar na minha conta';$('signIn').textContent='Entrar';$('showRegister').textContent='Criar conta';$('password').value='';status('Entre com seu e-mail e senha depois de confirmar o endereço.');}
 function errorText(e){const map={'auth/email-already-in-use':'Este e-mail já possui uma conta.','auth/invalid-email':'Digite um e-mail válido.','auth/weak-password':'A senha precisa ter pelo menos 8 caracteres.','auth/user-not-found':'Conta não encontrada.','auth/wrong-password':'E-mail ou senha incorretos.','auth/invalid-credential':'E-mail ou senha incorretos.','auth/too-many-requests':'Muitas tentativas. Aguarde um pouco e tente novamente.','auth/network-request-failed':'Falha de conexão. Verifique sua internet.'};return map[e.code]||e.message||'Não foi possível concluir a operação.'}
 async function refreshPremiumStatus(user){$('premiumStatus').textContent='Consultando seu acesso…';$('premiumStatus').className='status';$('openTimer').classList.add('hidden');if(!user||!user.emailVerified){$('premiumStatus').textContent='Confirme seu e-mail para consultar o acesso Premium.';$('premiumStatus').className='status bad';return}try{const idToken=await user.getIdToken(true);const response=await fetch('/premium/status',{method:'POST',headers:{authorization:'Bearer '+idToken},cache:'no-store'});const result=await response.json().catch(()=>({}));if(!response.ok){if(response.status===503)throw Error('Não foi possível consultar o Premium no momento. Clique em “Atualizar acesso” para tentar novamente.');if(response.status===401)throw Error('Sua sessão precisa ser atualizada. Saia e entre novamente.');throw Error('Não foi possível consultar seu acesso Premium.')}const active=result.active===true&&Number.isFinite(Number(result.expiresAt))&&Number(result.expiresAt)>Date.now();$('premiumStatus').textContent=active?'Premium ativo até '+new Date(Number(result.expiresAt)).toLocaleDateString('pt-BR'):'Sem assinatura Premium ativa. Escolha um plano para liberar o Timer Pro.';$('premiumStatus').className='status '+(active?'good':'bad');$('openTimer').classList.toggle('hidden',!active);}catch(e){$('premiumStatus').textContent=e.message||'Falha ao consultar o acesso Premium.';$('premiumStatus').className='status bad';}}
-function showAccount(user){currentUser=user;$('authCard').classList.toggle('hidden',!!user||registrationComplete);$('accountCard').classList.toggle('hidden',!user);$('plansCard').classList.toggle('hidden',!user);if(!user)return;$('userEmail').textContent=user.email||'';$('verification').textContent=user.emailVerified?'E-mail confirmado.':'Confirme seu e-mail para continuar.';$('verifyEmail').classList.toggle('hidden',!!user.emailVerified);refreshPremiumStatus(user);}
+async function updateStagingTestControls(user){
+  const panel=$('stagingTestTools');
+  if(!panel)return;
+  panel.classList.add('hidden');
+  if(!user||!user.emailVerified)return;
+  try{
+    const idToken=await user.getIdToken();
+    const response=await fetch('/__staging/premium/test-access',{method:'POST',headers:{authorization:'Bearer '+idToken},cache:'no-store'});
+    const result=await response.json().catch(()=>({}));
+    panel.classList.toggle('hidden',!response.ok||result.allowed!==true);
+  }catch{panel.classList.add('hidden');}
+}
+async function runStagingPremiumAction(action){
+  try{
+    if(!currentUser||!currentUser.emailVerified)throw Error('Entre com a conta de teste e confirme o e-mail.');
+    const idToken=await currentUser.getIdToken(true);
+    const response=await fetch('/__staging/premium/'+action,{method:'POST',headers:{authorization:'Bearer '+idToken},cache:'no-store'});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw Error(result.error==='staging_test_grant_already_exists'?'Já existe uma concessão de teste pendente. Restaure o acesso anterior primeiro.':result.error==='staging_test_backup_not_found'?'Não existe concessão de teste para restaurar.': 'Não foi possível concluir a operação de teste ('+response.status+').');
+    status(action==='grant'?'Premium de teste concedido por 60 minutos.':'Acesso anterior restaurado.');
+    await refreshPremiumStatus(currentUser);
+  }catch(e){status(e.message||'Falha na operação de teste.');}
+}
+$('grantStagingPremium').onclick=()=>runStagingPremiumAction('grant');
+$('restoreStagingPremium').onclick=()=>runStagingPremiumAction('restore');
+function showAccount(user){currentUser=user;$('authCard').classList.toggle('hidden',!!user||registrationComplete);$('accountCard').classList.toggle('hidden',!user);$('plansCard').classList.toggle('hidden',!user);if(!user)return;$('userEmail').textContent=user.email||'';$('verification').textContent=user.emailVerified?'E-mail confirmado.':'Confirme seu e-mail para continuar.';$('verifyEmail').classList.toggle('hidden',!!user.emailVerified);refreshPremiumStatus(user);updateStagingTestControls(user);}
 $('signIn').onclick=async()=>{try{const email=$('email').value.trim(),password=$('password').value;if(!email||!password)throw Error('Informe e-mail e senha.');if(registerMode){const c=await auth.createUserWithEmailAndPassword(email,password);await c.user.sendEmailVerification();const registeredEmail=c.user.email||email;await auth.signOut();showRegistrationSuccess(registeredEmail)}else{await auth.signInWithEmailAndPassword(email,password);status('Login realizado.')}}catch(e){status(errorText(e))}};
 $('backToLogin').onclick=returnToLogin;
 $('showRegister').onclick=()=>{registerMode=!registerMode;$('formTitle').textContent=registerMode?'Criar minha conta':'Entrar na minha conta';$('signIn').textContent=registerMode?'Criar conta':'Entrar';$('showRegister').textContent=registerMode?'Voltar para entrar':'Criar conta';$('password').autocomplete=registerMode?'new-password':'current-password';};
