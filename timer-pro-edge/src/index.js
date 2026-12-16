@@ -63,7 +63,27 @@ async function verifySessionCookie(value, secret, now = Date.now()) {
     return null;
   }
 }
+function validateStagingFirebaseConfig(env) {
+  if (env.FIREBASE_PROJECT_ID !== "timer-pro-testes" ||
+      env.FIREBASE_AUTH_DOMAIN !== "timer-pro-testes.firebaseapp.com" ||
+      !env.FIREBASE_DATABASE_URL) {
+    throw new Error("Gateway staging must use the timer-pro-testes Firebase project");
+  }
+  let database;
+  try { database = new URL(env.FIREBASE_DATABASE_URL); }
+  catch { throw new Error("Firebase staging database URL is invalid"); }
+  if (database.protocol !== "https:" ||
+      database.hostname !== "timer-pro-testes-default-rtdb.firebaseio.com" ||
+      (database.pathname !== "/" && database.pathname !== "")) {
+    throw new Error("Gateway staging database URL does not match timer-pro-testes");
+  }
+  if (!env.FIREBASE_WEB_API_KEY || !env.FIREBASE_APP_ID) {
+    throw new Error("Firebase staging public configuration is incomplete");
+  }
+  return true;
+}
 async function verifyFirebaseIdToken(idToken, env) {
+  validateStagingFirebaseConfig(env);
   if (!env.FIREBASE_WEB_API_KEY) throw new Error("Firebase Web API key is not configured");
   const response = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + encodeURIComponent(env.FIREBASE_WEB_API_KEY), {
     method: "POST",
@@ -77,6 +97,7 @@ async function verifyFirebaseIdToken(idToken, env) {
   return { uid: user.localId, email: user.email || "" };
 }
 async function readEntitlement(uid, idToken, env) {
+  validateStagingFirebaseConfig(env);
   if (!env.FIREBASE_DATABASE_URL) throw new Error("Firebase database URL is not configured");
   let databaseUrl = env.FIREBASE_DATABASE_URL;
   while (databaseUrl.endsWith("/")) databaseUrl = databaseUrl.slice(0, -1);
@@ -143,6 +164,8 @@ export default {
     if (request.method === "GET" && url.pathname === "/public-config") {
       const required = ["FIREBASE_WEB_API_KEY", "FIREBASE_AUTH_DOMAIN", "FIREBASE_DATABASE_URL", "FIREBASE_PROJECT_ID", "FIREBASE_APP_ID"];
       if (required.some(key => !env[key])) return json({ error: "firebase_public_config_incomplete" }, 503);
+      try { validateStagingFirebaseConfig(env); }
+      catch { return json({ error: "firebase_staging_project_mismatch" }, 503); }
       return json({
         apiKey: env.FIREBASE_WEB_API_KEY,
         authDomain: env.FIREBASE_AUTH_DOMAIN,
