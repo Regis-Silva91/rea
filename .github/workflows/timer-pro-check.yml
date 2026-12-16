@@ -67,3 +67,5 @@ jobs:
           node --check /tmp/timer-pro-conta.js
       - name: Run webhook and entitlement tests
         run: node --test worker/src/index.test.js
+      - name: Run protected edge gateway tests
+        run: npm test --prefix timer-pro-edge
