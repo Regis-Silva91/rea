@@ -59,7 +59,7 @@ test("issues a secure HttpOnly session only after Firebase identity and Premium 
   const value = cookie.split(";")[0].split("=").slice(1).join("=");
   const session = await verifySessionCookie(value, e.SESSION_SECRET);
   assert.equal(session.uid, "uid-premium-test");
-  assert.equal(session.idToken, "firebase-test-id-token");
+  assert.equal(session.idToken, "valid-firebase-token");
 });
 
 test("serves protected files only while the Firebase entitlement remains active", async () => {
@@ -91,7 +91,7 @@ test("expired, altered, or malformed session cookies never authorize assets", as
 
 test("periodic session validation rejects an entitlement revoked after login", async () => {
   const e = env();
-  const sessionCookie = await createSessionCookie("uid-premium-test", e.SESSION_SECRET);
+  const sessionCookie = await createSessionCookie("uid-premium-test", "firebase-test-id-token", e.SESSION_SECRET);
   const allowed = await worker.fetch(new Request("https://staging.example/session/validate", {
     headers: { cookie: "timer_pro_session=" + sessionCookie }
   }), e);
