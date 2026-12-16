@@ -81,5 +81,7 @@ jobs:
           for file in /tmp/edge-index-*.js /tmp/edge-account-*.js; do node --check "$file"; done
           node --check timer-pro-edge/site/firebase-sync.js
           node --check timer-pro-edge/site/service-worker.js
+      - name: Build protected edge Worker without deploying
+        run: npx --yes wrangler@4.173.1 deploy --dry-run --config timer-pro-edge/wrangler.toml
       - name: Run protected edge gateway tests
         run: npm test --prefix timer-pro-edge
