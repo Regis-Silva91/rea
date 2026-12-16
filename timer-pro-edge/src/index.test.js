@@ -54,7 +54,8 @@ test("issues a secure HttpOnly session only after Firebase identity and Premium 
   const cookie = response.headers.get("set-cookie");
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /Secure/);
-  assert.match(cookie, /SameSite=Strict/);\n  assert.equal(cookie.includes("firebase-test-id-token"), false);
+  assert.match(cookie, /SameSite=Strict/);
+  assert.equal(cookie.includes("firebase-test-id-token"), false);
   const value = cookie.split(";")[0].split("=").slice(1).join("=");
   const session = await verifySessionCookie(value, e.SESSION_SECRET);
   assert.equal(session.uid, "uid-premium-test");
