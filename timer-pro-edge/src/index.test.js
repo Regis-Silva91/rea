@@ -1,10 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
 import worker, { createSessionCookie, verifySessionCookie } from "./index.js";
 
-const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-const privatePem = privateKey.export({ type: "pkcs8", format: "pem" });
 const originalFetch = globalThis.fetch;
 let entitlement;
 let assetCalls;
@@ -17,8 +14,6 @@ function env() {
     FIREBASE_DATABASE_URL: "https://timer-pro-testes-default-rtdb.firebaseio.com",
     FIREBASE_PROJECT_ID: "timer-pro-testes",
     FIREBASE_APP_ID: "test-app-id",
-    FIREBASE_SERVICE_ACCOUNT_EMAIL: "timer-pro-testes@test.iam.gserviceaccount.com",
-    FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY: privatePem,
     ASSETS: { fetch: async request => { assetCalls++; return new Response("protected app asset: " + new URL(request.url).pathname); } }
   };
 }
@@ -27,9 +22,6 @@ function mockFirebase() {
     const url = String(input);
     if (url.startsWith("https://identitytoolkit.googleapis.com/")) {
       return new Response(JSON.stringify({ users: [{ localId: "uid-premium-test", email: "test@example.com", emailVerified: true }] }), { status: 200 });
-    }
-    if (url === "https://oauth2.googleapis.com/token") {
-      return new Response(JSON.stringify({ access_token: "admin-test-token", expires_in: 3600 }), { status: 200 });
     }
     if (url.includes("/entitlements/uid-premium-test.json")) {
       return new Response(JSON.stringify(entitlement), { status: 200 });
@@ -66,11 +58,12 @@ test("issues a secure HttpOnly session only after Firebase identity and Premium 
   const value = cookie.split(";")[0].split("=").slice(1).join("=");
   const session = await verifySessionCookie(value, e.SESSION_SECRET);
   assert.equal(session.uid, "uid-premium-test");
+  assert.equal(session.idToken, "firebase-test-id-token");
 });
 
 test("serves protected files only while the Firebase entitlement remains active", async () => {
   const e = env();
-  const sessionCookie = await createSessionCookie("uid-premium-test", e.SESSION_SECRET);
+  const sessionCookie = await createSessionCookie("uid-premium-test", "firebase-test-id-token", e.SESSION_SECRET);
   const allowed = await worker.fetch(new Request("https://staging.example/index.html", { headers: { cookie: "timer_pro_session=" + sessionCookie } }), e);
   assert.equal(allowed.status, 200);
   assert.match(await allowed.text(), /protected app asset/);
@@ -84,7 +77,7 @@ test("serves protected files only while the Firebase entitlement remains active"
 
 test("expired, altered, or malformed session cookies never authorize assets", async () => {
   const e = env();
-  const expired = await createSessionCookie("uid-premium-test", e.SESSION_SECRET, Date.now() - 700000);
+  const expired = await createSessionCookie("uid-premium-test", "firebase-test-id-token", e.SESSION_SECRET, Date.now() - 700000);
   const altered = expired.slice(0, -1) + (expired.endsWith("a") ? "b" : "a");
   for (const cookie of [expired, altered, "not-a-session"]) {
     const response = await worker.fetch(new Request("https://staging.example/firebase-sync.js", {
