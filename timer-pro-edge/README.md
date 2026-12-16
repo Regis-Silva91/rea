@@ -22,12 +22,10 @@ Variáveis públicas de staging:
 - `FIREBASE_STORAGE_BUCKET` (opcional)
 - `FIREBASE_MESSAGING_SENDER_ID` (opcional)
 
-Secrets:
-- `SESSION_SECRET` (aleatório, mínimo recomendado de 32 bytes)
-- `FIREBASE_SERVICE_ACCOUNT_EMAIL`
-- `FIREBASE_SERVICE_ACCOUNT_PRIVATE_KEY`
+Secret:
+- `SESSION_SECRET` (segredo aleatório com pelo menos 32 caracteres).
 
-Use somente as credenciais do projeto Firebase `timer-pro-testes`. Não copie valores do projeto de produção. Nenhuma credencial é armazenada neste repositório.
+O Worker valida o Firebase ID token pelo Identity Toolkit e lê `entitlements/<uid>` usando o próprio token do usuário e as regras do Realtime Database. Assim, o gateway não precisa de chave privada de service account nem de permissão administrativa ampla. O cookie de sessão é criptografado com AES-GCM, HttpOnly, Secure e SameSite=Strict. O ID token fica dentro do cookie criptografado e é renovado pelo navegador a cada cinco minutos. Configure somente os dados públicos do projeto `timer-pro-testes` e o secret de sessão de staging; nunca use dados de produção.
 
 ## Publicação de staging
 
