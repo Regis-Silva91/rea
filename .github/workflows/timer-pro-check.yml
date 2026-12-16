@@ -68,5 +68,18 @@ jobs:
           node --check /tmp/timer-pro-conta.js
       - name: Run webhook and entitlement tests
         run: node --test worker/src/index.test.js
+      - name: Check protected edge site JavaScript
+        run: |
+          node - <<'NODE'
+          const fs = require('fs');
+          for (const [htmlFile, prefix] of [['timer-pro-edge/site/index.html', 'edge-index'], ['timer-pro-edge/site/conta.html', 'edge-account']]) {
+            const html = fs.readFileSync(htmlFile, 'utf8');
+            const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/g)].map(match => match[1]).filter(script => script.trim());
+            scripts.forEach((script, index) => fs.writeFileSync('/tmp/' + prefix + '-' + index + '.js', script));
+          }
+          NODE
+          for file in /tmp/edge-index-*.js /tmp/edge-account-*.js; do node --check "$file"; done
+          node --check timer-pro-edge/site/firebase-sync.js
+          node --check timer-pro-edge/site/service-worker.js
       - name: Run protected edge gateway tests
         run: npm test --prefix timer-pro-edge
