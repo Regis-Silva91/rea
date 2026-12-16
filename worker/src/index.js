@@ -39,7 +39,8 @@ function transitionEntitlement(old={},event,plan,now=Date.now(),orderId=""){
   if(event==="subscription_resumed") return {...previous,active:hasPaidAccess,cancelAtPeriodEnd:false,billingStatus:hasPaidAccess?"active":"expired",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
   if(PAID_EVENTS.has(event)){
     if(!plan) throw new Error("Unrecognized Cakto product ID");
-    const start=Math.max(now,expiresAt);
+    // A new purchase starts now when the previous entitlement is inactive (e.g. refunded).
+    const start=hasPaidAccess?Math.max(now,expiresAt):now;
     return {active:true,plan,expiresAt:addPlanPeriod(start,plan),cancelAtPeriodEnd:false,billingStatus:"active",updatedAt:new Date(now).toISOString(),reason:event,lastOrderId:orderId};
   }
   return null;
