@@ -38,6 +38,13 @@ test("does not serve the timer or assets without a signed session cookie", async
   assert.equal(assetCalls, 0);
 });
 
+test("keeps only the account page publicly reachable for login", async () => {
+  const response = await worker.fetch(new Request("https://staging.example/conta.html"), env());
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /protected app asset/);
+  assert.equal(assetCalls, 1);
+});
+
 test("does not create a session from a cross-origin request", async () => {
   const response = await worker.fetch(new Request("https://staging.example/session", {
     method: "POST", headers: { origin: "https://attacker.example", authorization: "Bearer firebase-token" }
