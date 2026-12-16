@@ -172,6 +172,17 @@ export default {
     }
     if (request.method === "GET" && url.pathname === "/conta.html") return serveAsset(request, env);
     if (request.method === "POST" && url.pathname === "/session") return createSession(request, env);
+    if (request.method === "GET" && url.pathname === "/session/validate") {
+      const session = await verifySessionCookie(cookieValue(request, SESSION_COOKIE), env.SESSION_SECRET);
+      if (!session) return json({ error: "authentication_required" }, 401);
+      try {
+        if (!(await hasPremium(session.uid, env))) return json({ error: "premium_required" }, 403);
+        return json({ ok: true });
+      } catch (error) {
+        console.error("Session revalidation failed:", String(error.message || error));
+        return json({ error: "premium_validation_unavailable" }, 503);
+      }
+    }
     if (request.method === "POST" && url.pathname === "/logout") {
       return json({ ok: true }, 200, { "set-cookie": SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict" });
     }
