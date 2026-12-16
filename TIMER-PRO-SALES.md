@@ -128,3 +128,35 @@ Para cumprir a política comercial Opção A de forma robusta, o app precisa dei
 - Cakto: não há conexão administrativa disponível nesta sessão para inspecionar produtos, recorrência, webhook e entregas.
 - Nenhuma alteração foi feita em `main`, GitHub Pages publicado, Firebase real, Worker de produção ou painel Cakto. Nenhuma compra foi realizada.
 - **Decisão:** Timer Pro continua não liberado para venda. Manter os botões de checkout desativados até corrigir a arquitetura e concluir as validações operacionais/integradas.
+
+
+## Gateway de acesso protegido — staging (16 dez 2026)
+
+Foi criada a pasta `timer-pro-edge/` com um Worker Cloudflare separado do webhook Cakto. O Worker `timer-pro-gateway-staging` serve os arquivos do aplicativo por um binding de assets e exige autorização para todas as rotas do cronômetro e seus arquivos (HTML, scripts, service worker e manifesto).
+
+### Fluxo de autorização
+
+- `conta.html` é a única página HTML pública do gateway; carrega a configuração pública do Firebase de staging por `/public-config`.
+- O login usa Firebase Authentication. Ao abrir o cronômetro, o navegador envia o Firebase ID token para `POST /session`.
+- O Worker valida identidade e e-mail confirmado no Firebase Identity Toolkit e consulta `entitlements/<uid>` com o próprio ID token, respeitando as regras do Realtime Database.
+- Somente com Premium ativo o Worker emite cookie de sessão AES-GCM criptografado, `HttpOnly`, `Secure`, `SameSite=Strict`, validade de 10 minutos.
+- Cada arquivo protegido e a rota `/session/validate` consultam novamente o entitlement. A página renova a sessão periodicamente; logout remove o cookie.
+- Todos os arquivos protegidos recebem `Cache-Control: no-store`. O service worker não guarda o aplicativo offline.
+- O gateway não exige chave privada de service account. O único secret próprio é `SESSION_SECRET`; as demais variáveis são a configuração pública do Firebase de testes.
+
+### Testes automatizados
+
+- Adicionados sete testes do gateway: bloqueio sem sessão, rejeição de origem externa, criação de sessão após validação Firebase/Premium, cookie HttpOnly/Secure criptografado, bloqueio de arquivos após revogação, rejeição de sessão expirada/adulterada e revalidação periódica.
+- O workflow `.github/workflows/timer-pro-check.yml` agora também verifica a sintaxe dos arquivos do site protegido e executa os testes do gateway.
+- GitHub Actions #82, commit `9dcb619cd8923a658ea637a9fcc52ccbf08f20ba`: **Success**. Os 34 testes do Worker de webhook e os 7 testes do gateway passaram; as verificações de sintaxe e regras também passaram.
+
+### O que ainda não foi feito
+
+- O gateway ainda não foi implantado no Cloudflare. Não há acesso administrativo Cloudflare nesta sessão.
+- As variáveis públicas do Firebase de staging e o secret `SESSION_SECRET` precisam ser configurados no novo Worker. A conta Firebase de teste precisa existir, ter e-mail confirmado e entitlement de teste ativo para validar o fluxo completo.
+- As regras `firebase-sales-rules.json` precisam estar efetivamente publicadas no Firebase de staging; CI valida o arquivo no GitHub, não o console remoto.
+- O gateway ainda não foi testado em navegador contra Firebase real. Os sete testes usam Firebase simulado.
+- O GitHub Pages atual continua publicado e não foi alterado. Só depois de staging validado deve ocorrer o corte: retirar o cronômetro da origem pública antiga e encaminhar o domínio oficial para o gateway protegido. Não desativar Pages nem alterar `main` durante esta fase.
+- Como o repositório e o código-fonte são públicos, o gateway protege a hospedagem oficial e os recursos servidos por ela, mas não torna impossível copiar/reimplementar localmente o cronômetro a partir do código público.
+
+**Estado:** arquitetura de staging implementada no código e aprovada nos testes automatizados; implantação e validação Firebase real pendentes. Não liberar vendas nem mesclar em `main` ainda.
