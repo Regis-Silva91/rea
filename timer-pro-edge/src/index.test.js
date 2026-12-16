@@ -16,6 +16,7 @@ function env() {
     FIREBASE_DATABASE_URL: "https://timer-pro-testes-default-rtdb.firebaseio.com",
     FIREBASE_PROJECT_ID: "timer-pro-testes",
     FIREBASE_APP_ID: "test-app-id",
+    STAGING_TEST_EMAIL: "test@example.com",
     ASSETS: { fetch: async request => { assetCalls++; return new Response("protected app asset: " + new URL(request.url).pathname); } }
   };
 }
@@ -212,4 +213,30 @@ test("gateway Firebase sync uses only server-provided staging config", async () 
   assert.match(source, /fetch\('\/public-config'/);
   assert.doesNotMatch(source, /timer-do-palestrante-default-rtdb|timer-do-palestrante\.firebaseapp\.com|AIzaSyDUaOfW2_IvhbyFJdqUnurFzg6Un7eJ55E/);
   assert.match(source, /config\.readOnly=true/);
+});
+
+
+test("staging Premium test tools are visible only to the configured verified account", async () => {
+  const request = (token = "valid-firebase-token") => new Request("https://staging.example/__staging/premium/test-access", {
+    method: "POST", headers: { origin: "https://staging.example", authorization: "Bearer " + token }
+  });
+  const allowed = await worker.fetch(request(), env());
+  assert.deepEqual(await allowed.json(), { allowed: true });
+
+  const e = env();
+  e.STAGING_TEST_EMAIL = "someone-else@example.com";
+  const denied = await worker.fetch(request(), e);
+  assert.deepEqual(await denied.json(), { allowed: false });
+
+  emailVerified = false;
+  const unverified = await worker.fetch(request(), env());
+  assert.deepEqual(await unverified.json(), { allowed: false });
+});
+
+test("staging Premium grant fails closed when the staging-only admin credential is absent", async () => {
+  const response = await worker.fetch(new Request("https://staging.example/__staging/premium/grant", {
+    method: "POST", headers: { origin: "https://staging.example", authorization: "Bearer valid-firebase-token" }
+  }), env());
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "staging_premium_test_failed" });
 });
