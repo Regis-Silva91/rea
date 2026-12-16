@@ -12,13 +12,33 @@ Este Worker é uma camada separada do webhook Cakto. Ele serve o aplicativo est�
 - `GET /session/validate`: revalida a sessão e o Premium.
 - Todas as demais rotas GET/HEAD exigem cookie válido e entitlement ativo. O Firebase é consultado em cada requisição protegida; falha de consulta bloqueia o conteúdo.
 
+## Teste temporário de Premium (somente staging)
+
+A tela da conta mostra ferramentas internas somente para a conta verificada definida em `STAGING_TEST_EMAIL`. No momento, essa lista contém o e-mail do proprietário de testes. O servidor também valida o token Firebase e o e-mail em cada operação; ocultar os botões não é a barreira de segurança.
+
+- `POST /__staging/premium/test-access`: informa se a conta autenticada está autorizada a usar as ferramentas.
+- `POST /__staging/premium/grant`: concede Premium por exatamente 60 minutos no projeto `timer-pro-testes`.
+- `POST /__staging/premium/restore`: restaura o entitlement anterior (ou remove o registro se não existia).
+
+A concessão guarda uma cópia anterior em `stagingPremiumTestBackups/<uid>`. Uma segunda concessão é recusada até a restauração. O vencimento de 60 minutos bloqueia o acesso mesmo que a restauração não seja chamada. A gravação administrativa usa uma service account cuja configuração é validada para o projeto `timer-pro-testes`; ela não é enviada ao navegador. As regras do RTDB continuam fechadas para escrita pelo cliente.
+
+### Configuração obrigatória antes do primeiro uso
+
+1. No Google Cloud/Firebase, crie uma service account exclusiva no projeto `timer-pro-testes` (nunca use uma chave da produção).
+2. Conceda a essa conta somente a função administrativa necessária no Realtime Database desse projeto (`Firebase Realtime Database Admin`).
+3. Gere uma chave JSON e cadastre o conteúdo completo como **Secret** no Worker Cloudflare `timer-pro-gateway-staging`, com o nome exato `FIREBASE_STAGING_SERVICE_ACCOUNT_JSON`.
+4. Preserve o segredo `SESSION_SECRET` já existente. Não coloque a chave JSON no GitHub, em `wrangler.toml`, no navegador ou nesta conversa.
+5. Aguarde o deploy do Worker após cadastrar o secret. O código falha de forma fechada se a credencial não estiver configurada ou se o projeto da service account não for `timer-pro-testes`.
+
+A conta autorizada é configurada por `STAGING_TEST_EMAIL` em `wrangler.toml`. Para trocar a conta de teste, altere esse valor somente com revisão do responsável.
+
 ## Isolamento e segredos
 
 O `wrangler.toml` contém somente a configuração pública do Firebase `timer-pro-testes` (API key Web e identificadores públicos). O código rejeita qualquer projeto ou URL que não corresponda ao Firebase de staging.
 
 O único segredo necessário em runtime é:
 
-- `SESSION_SECRET`: valor aleatório com pelo menos 32 caracteres, cadastrado como Secret no Worker Cloudflare.
+- `SESSION_SECRET`: valor aleatório com pelo menos 32 caracteres, cadastrado como Secret no Worker Cloudflare.\n- `FIREBASE_STAGING_SERVICE_ACCOUNT_JSON`: chave JSON da service account exclusiva do projeto `timer-pro-testes`, cadastrada como Secret no Worker Cloudflare; usada somente pelas rotas de concessão/restauração de teste.
 
 O arquivo declara `secrets.required = ["SESSION_SECRET"]`, portanto a publicação deve falhar se esse segredo não estiver configurado. Nunca coloque esse valor no GitHub, no repositório, em variáveis públicas ou em logs.
 
