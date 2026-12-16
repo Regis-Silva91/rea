@@ -149,7 +149,7 @@ async function firebaseAdminAccessToken(env) {
 }
 async function adminDatabaseRequest(path, accessToken, env, options = {}) {
   validateStagingFirebaseConfig(env);
-  const base = env.FIREBASE_DATABASE_URL.replace(/\\/+$/, "");
+  const base = env.FIREBASE_DATABASE_URL.replace(/\/+$/, "");
   const response = await fetch(base + "/" + path + ".json?access_token=" + encodeURIComponent(accessToken), {
     ...options,
     headers: { "content-type": "application/json", ...(options.headers || {}) }
@@ -178,7 +178,7 @@ async function stagingPremiumTest(request, env, action) {
   if (!(await stagingTestSecretMatches(request, env))) return json({ error: "staging_test_unauthorized" }, 401);
   if (!env.STAGING_TEST_EMAIL) return json({ error: "staging_test_email_not_configured" }, 503);
   const authorization = request.headers.get("authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return json({ error: "missing_firebase_token" }, 401);
   try {
     const user = await verifyFirebaseIdToken(match[1].trim(), env);
