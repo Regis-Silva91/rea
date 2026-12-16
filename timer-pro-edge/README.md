@@ -36,11 +36,11 @@ A conta autorizada é configurada por `STAGING_TEST_EMAIL` em `wrangler.toml`. P
 
 O `wrangler.toml` contém somente a configuração pública do Firebase `timer-pro-testes` (API key Web e identificadores públicos). O código rejeita qualquer projeto ou URL que não corresponda ao Firebase de staging.
 
-O único segredo necessário em runtime é:
+Os segredos usados em runtime são:
 
 - `SESSION_SECRET`: valor aleatório com pelo menos 32 caracteres, cadastrado como Secret no Worker Cloudflare.\n- `FIREBASE_STAGING_SERVICE_ACCOUNT_JSON`: chave JSON da service account exclusiva do projeto `timer-pro-testes`, cadastrada como Secret no Worker Cloudflare; usada somente pelas rotas de concessão/restauração de teste.
 
-O arquivo declara `secrets.required = ["SESSION_SECRET"]`, portanto a publicação deve falhar se esse segredo não estiver configurado. Nunca coloque esse valor no GitHub, no repositório, em variáveis públicas ou em logs.
+O arquivo declara `secrets.required = ["SESSION_SECRET"]`, portanto a publicação deve falhar se esse segredo não estiver configurado. A credencial administrativa é opcional para manter o gateway e a consulta Premium funcionando; as rotas de concessão/restauração permanecem indisponíveis até ela ser cadastrada. Nunca coloque esse valor no GitHub, no repositório, em variáveis públicas ou em logs.
 
 O Worker valida o Firebase ID token pelo Identity Toolkit e lê `entitlements/<uid>` usando o token do próprio usuário e as regras do Realtime Database. Não precisa de service account nem de permissão administrativa ampla.
 
