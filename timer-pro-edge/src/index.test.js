@@ -34,6 +34,53 @@ function mockFirebase() {
 test.beforeEach(() => { entitlement = { active: true, expiresAt: Date.now() + 60000 }; emailVerified = true; assetCalls = 0; mockFirebase(); });
 test.after(() => { globalThis.fetch = originalFetch; });
 
+
+test("premium status endpoint reports active and inactive entitlements through the gateway", async () => {
+  const request = () => new Request("https://staging.example/premium/status", {
+    method: "POST", headers: { origin: "https://staging.example", authorization: "Bearer valid-firebase-token" }
+  });
+  const active = await worker.fetch(request(), env());
+  assert.equal(active.status, 200);
+  const activeBody = await active.json();
+  assert.equal(activeBody.active, true);
+  assert.ok(activeBody.expiresAt > Date.now());
+
+  entitlement = { active: false, expiresAt: Date.now() + 60000 };
+  const inactive = await worker.fetch(request(), env());
+  assert.equal(inactive.status, 200);
+  assert.deepEqual(await inactive.json(), { active: false, expiresAt: null });
+
+  entitlement = { active: true, expiresAt: Date.now() - 1000 };
+  const expired = await worker.fetch(request(), env());
+  assert.equal(expired.status, 200);
+  assert.deepEqual(await expired.json(), { active: false, expiresAt: null });
+});
+
+test("premium status endpoint rejects unverified users and cross-origin requests", async () => {
+  const request = (origin) => new Request("https://staging.example/premium/status", {
+    method: "POST", headers: { origin, authorization: "Bearer valid-firebase-token" }
+  });
+  const crossOrigin = await worker.fetch(request("https://attacker.example"), env());
+  assert.equal(crossOrigin.status, 403);
+  emailVerified = false;
+  const unverified = await worker.fetch(request("https://staging.example"), env());
+  assert.equal(unverified.status, 401);
+});
+
+test("premium status endpoint reports Firebase lookup failures without hanging", async () => {
+  globalThis.fetch = async input => {
+    if (String(input).startsWith("https://identitytoolkit.googleapis.com/")) {
+      return new Response(JSON.stringify({ users: [{ localId: "uid-premium-test", emailVerified: true }] }), { status: 200 });
+    }
+    return new Response("denied", { status: 403 });
+  };
+  const response = await worker.fetch(new Request("https://staging.example/premium/status", {
+    method: "POST", headers: { origin: "https://staging.example", authorization: "Bearer valid-firebase-token" }
+  }), env());
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "premium_validation_unavailable" });
+});
+
 test("does not serve the timer or assets without a signed session cookie", async () => {
   const response = await worker.fetch(new Request("https://staging.example/index.html", { headers: { accept: "text/html" } }), env());
   assert.equal(response.status, 401);
