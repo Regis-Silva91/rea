@@ -25,7 +25,7 @@ function init(c,r,createIfMissing){
   db=firebase.database();
   if(ref)ref.off();
   if(connectionRef)connectionRef.off();
-  ref=db.ref('timerRooms/'+r);
+  ref=db.ref('timerProRooms/'+r);
   activeRoom=r;readyToPublish=false;connected=false;
   ref.on('value',snap=>{
    const v=snap.val();
