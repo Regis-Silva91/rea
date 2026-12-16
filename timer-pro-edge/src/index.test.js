@@ -95,3 +95,17 @@ test("expired, altered, or malformed session cookies never authorize assets", as
   }
   assert.equal(assetCalls, 0);
 });
+
+test("periodic session validation rejects an entitlement revoked after login", async () => {
+  const e = env();
+  const sessionCookie = await createSessionCookie("uid-premium-test", e.SESSION_SECRET);
+  const allowed = await worker.fetch(new Request("https://staging.example/session/validate", {
+    headers: { cookie: "timer_pro_session=" + sessionCookie }
+  }), e);
+  assert.equal(allowed.status, 200);
+  entitlement = { active: false, expiresAt: Date.now() + 60000 };
+  const denied = await worker.fetch(new Request("https://staging.example/session/validate", {
+    headers: { cookie: "timer_pro_session=" + sessionCookie }
+  }), e);
+  assert.equal(denied.status, 403);
+});
