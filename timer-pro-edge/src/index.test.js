@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import worker, { createSessionCookie, verifySessionCookie } from "./index.js";
 
@@ -117,4 +118,12 @@ test("does not issue a session when Firebase entitlement is inactive", async () 
   }), env());
   assert.equal(response.status, 403);
   assert.equal(response.headers.get("set-cookie"), null);
+});
+
+
+test("gateway Firebase sync uses only server-provided staging config", async () => {
+  const source = await readFile(new URL("../site/firebase-sync.js", import.meta.url), "utf8");
+  assert.match(source, /fetch\('\/public-config'/);
+  assert.doesNotMatch(source, /timer-do-palestrante-default-rtdb|timer-do-palestrante\.firebaseapp\.com|AIzaSyDUaOfW2_IvhbyFJdqUnurFzg6Un7eJ55E/);
+  assert.match(source, /config\.readOnly=true/);
 });
