@@ -8,3 +8,18 @@ preview_urls = false
 directory = "./site"
 binding = "ASSETS"
 run_worker_first = true
+
+# Firebase Web app configuration for the isolated staging project.
+# These values are public client configuration, never credentials.
+[vars]
+FIREBASE_AUTH_DOMAIN = "timer-pro-testes.firebaseapp.com"
+FIREBASE_DATABASE_URL = "https://timer-pro-testes-default-rtdb.firebaseio.com"
+FIREBASE_PROJECT_ID = "timer-pro-testes"
+FIREBASE_APP_ID = "1:1003983842714:web:94b1d80e2a77fa13f01e23"
+FIREBASE_WEB_API_KEY = "AIzaSyA-s0-CdEWsbkC4JVTqpFmBlKJsD1m0KRQ"
+FIREBASE_STORAGE_BUCKET = "timer-pro-testes.firebasestorage.app"
+FIREBASE_MESSAGING_SENDER_ID = "1003983842714"
+
+# Deployment is blocked until this secret is created in the Cloudflare Worker.
+[secrets]
+required = ["SESSION_SECRET"]
