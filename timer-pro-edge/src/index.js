@@ -145,6 +145,25 @@ async function createSession(request, env) {
     return json({ error: "session_validation_failed" }, 503);
   }
 }
+async function premiumStatus(request, env) {
+  const url = new URL(request.url);
+  if (request.headers.get("origin") !== url.origin) return json({ error: "invalid_origin" }, 403);
+  const authorization = request.headers.get("authorization") || "";
+  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  if (!match) return json({ error: "missing_firebase_token" }, 401);
+  try {
+    const idToken = match[1].trim();
+    const user = await verifyFirebaseIdToken(idToken, env);
+    if (!user) return json({ error: "invalid_or_unverified_account" }, 401);
+    const value = await readEntitlement(user.uid, idToken, env);
+    const expiresAt = Number(value?.expiresAt);
+    const active = !!(value && value.active === true && Number.isFinite(expiresAt) && expiresAt > Date.now());
+    return json({ active, expiresAt: active ? expiresAt : null });
+  } catch (error) {
+    console.error("Premium status lookup failed:", String(error.message || error));
+    return json({ error: "premium_validation_unavailable" }, 503);
+  }
+}
 async function validateSession(request, env) {
   const session = await verifySessionCookie(cookieValue(request, SESSION_COOKIE), env.SESSION_SECRET);
   if (!session) return json({ error: "authentication_required" }, 401);
@@ -182,6 +201,7 @@ export default {
       return serveAsset(new Request(assetUrl, { method: "GET", headers: request.headers }), env);
     }
     if (request.method === "GET" && pathname === "/conta.html") return serveAsset(request, env);
+    if (request.method === "POST" && pathname === "/premium/status") return premiumStatus(request, env);
     if (request.method === "POST" && pathname === "/session") return createSession(request, env);
     if (request.method === "GET" && pathname === "/session/validate") return validateSession(request, env);
     if (request.method === "POST" && pathname === "/logout") {
