@@ -5,6 +5,7 @@ import worker, { createSessionCookie, verifySessionCookie } from "./index.js";
 
 const originalFetch = globalThis.fetch;
 let entitlement;
+let emailVerified;
 let assetCalls;
 
 function env() {
@@ -22,7 +23,7 @@ function mockFirebase() {
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
     if (url.startsWith("https://identitytoolkit.googleapis.com/")) {
-      return new Response(JSON.stringify({ users: [{ localId: "uid-premium-test", email: "test@example.com", emailVerified: true }] }), { status: 200 });
+      return new Response(JSON.stringify({ users: [{ localId: "uid-premium-test", email: "test@example.com", emailVerified }] }), { status: 200 });
     }
     if (url.includes("/entitlements/uid-premium-test.json")) {
       return new Response(JSON.stringify(entitlement), { status: 200 });
@@ -30,7 +31,7 @@ function mockFirebase() {
     throw new Error("Unexpected mocked fetch: " + url);
   };
 }
-test.beforeEach(() => { entitlement = { active: true, expiresAt: Date.now() + 60000 }; assetCalls = 0; mockFirebase(); });
+test.beforeEach(() => { entitlement = { active: true, expiresAt: Date.now() + 60000 }; emailVerified = true; assetCalls = 0; mockFirebase(); });
 test.after(() => { globalThis.fetch = originalFetch; });
 
 test("does not serve the timer or assets without a signed session cookie", async () => {
@@ -120,6 +121,27 @@ test("does not issue a session when Firebase entitlement is inactive", async () 
   assert.equal(response.headers.get("set-cookie"), null);
 });
 
+
+
+test("does not issue a session when the Firebase email is not verified", async () => {
+  emailVerified = false;
+  const response = await worker.fetch(new Request("https://staging.example/session", {
+    method: "POST", headers: { origin: "https://staging.example", authorization: "Bearer valid-firebase-token" }
+  }), env());
+  assert.equal(response.status, 401);
+  assert.deepEqual(await response.json(), { error: "invalid_or_unverified_account" });
+  assert.equal(response.headers.get("set-cookie"), null);
+});
+
+test("does not issue a session when the Premium entitlement has expired", async () => {
+  entitlement = { active: true, expiresAt: Date.now() - 1000 };
+  const response = await worker.fetch(new Request("https://staging.example/session", {
+    method: "POST", headers: { origin: "https://staging.example", authorization: "Bearer valid-firebase-token" }
+  }), env());
+  assert.equal(response.status, 403);
+  assert.deepEqual(await response.json(), { error: "premium_required" });
+  assert.equal(response.headers.get("set-cookie"), null);
+});
 
 test("refuses production or non-staging Firebase configuration", async () => {
   const e = env();
