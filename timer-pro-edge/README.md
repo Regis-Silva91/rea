@@ -38,11 +38,12 @@ O `wrangler.toml` contém somente a configuração pública do Firebase `timer-p
 
 Os segredos usados em runtime são:
 
-- `SESSION_SECRET`: valor aleatório com pelo menos 32 caracteres, cadastrado como Secret no Worker Cloudflare.\n- `FIREBASE_STAGING_SERVICE_ACCOUNT_JSON`: chave JSON da service account exclusiva do projeto `timer-pro-testes`, cadastrada como Secret no Worker Cloudflare; usada somente pelas rotas de concessão/restauração de teste.
+- `SESSION_SECRET`: valor aleatório com pelo menos 32 caracteres, cadastrado como Secret no Worker Cloudflare.
+- `FIREBASE_STAGING_SERVICE_ACCOUNT_JSON`: chave JSON da service account exclusiva do projeto `timer-pro-testes`, cadastrada como Secret no Worker Cloudflare; usada somente pelas rotas de concessão/restauração de teste.
 
 O arquivo declara `secrets.required = ["SESSION_SECRET"]`, portanto a publicação deve falhar se esse segredo não estiver configurado. A credencial administrativa é opcional para manter o gateway e a consulta Premium funcionando; as rotas de concessão/restauração permanecem indisponíveis até ela ser cadastrada. Nunca coloque esse valor no GitHub, no repositório, em variáveis públicas ou em logs.
 
-O Worker valida o Firebase ID token pelo Identity Toolkit e lê `entitlements/<uid>` usando o token do próprio usuário e as regras do Realtime Database. Não precisa de service account nem de permissão administrativa ampla.
+A consulta normal do Premium valida o Firebase ID token pelo Identity Toolkit e lê `entitlements/<uid>` usando as regras do Realtime Database, sem service account. Somente as rotas internas de concessão/restauração usam a service account de staging descrita acima.
 
 ## Publicação sem GitHub Actions secrets
 
