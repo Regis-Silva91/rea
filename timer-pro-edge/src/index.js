@@ -159,23 +159,22 @@ async function adminDatabaseRequest(path, accessToken, env, options = {}) {
   const text = await response.text();
   return text ? JSON.parse(text) : null;
 }
-function stagingTestSecretMatches(request, env) {
-  const expected = env.STAGING_PREMIUM_TEST_SECRET || "";
-  const supplied = request.headers.get("x-staging-test-secret") || "";
-  if (expected.length < 32 || supplied.length !== expected.length) return false;
-  return crypto.subtle.digest("SHA-256", new TextEncoder().encode(expected))
-    .then(a => crypto.subtle.digest("SHA-256", new TextEncoder().encode(supplied))
-      .then(b => {
-        const aa = new Uint8Array(a), bb = new Uint8Array(b);
-        let diff = 0;
-        for (let i = 0; i < aa.length; i++) diff |= aa[i] ^ bb[i];
-        return diff === 0;
-      }));
+async function stagingTestAccess(request, env) {
+  const url = new URL(request.url);
+  if (request.headers.get("origin") !== url.origin) return json({ error: "invalid_origin" }, 403);
+  if (!env.STAGING_TEST_EMAIL) return json({ allowed: false });
+  const match = (request.headers.get("authorization") || "").match(/^Bearer\\s+(.+)$/i);
+  if (!match) return json({ allowed: false });
+  try {
+    const user = await verifyFirebaseIdToken(match[1].trim(), env);
+    return json({ allowed: !!user && user.email.toLowerCase() === env.STAGING_TEST_EMAIL.trim().toLowerCase() });
+  } catch {
+    return json({ allowed: false });
+  }
 }
 async function stagingPremiumTest(request, env, action) {
   const url = new URL(request.url);
   if (request.headers.get("origin") !== url.origin) return json({ error: "invalid_origin" }, 403);
-  if (!(await stagingTestSecretMatches(request, env))) return json({ error: "staging_test_unauthorized" }, 401);
   if (!env.STAGING_TEST_EMAIL) return json({ error: "staging_test_email_not_configured" }, 503);
   const authorization = request.headers.get("authorization") || "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
@@ -310,7 +309,7 @@ export default {
       return serveAsset(new Request(assetUrl, { method: "GET", headers: request.headers }), env);
     }
     if (request.method === "GET" && pathname === "/conta.html") return serveAsset(request, env);
-    if (request.method === "POST" && pathname === "/__staging/premium/grant") return stagingPremiumTest(request, env, "grant");
+    if (request.method === "POST" && pathname === "/__staging/premium/test-access") return stagingTestAccess(request, env);\n    if (request.method === "POST" && pathname === "/__staging/premium/grant") return stagingPremiumTest(request, env, "grant");
     if (request.method === "POST" && pathname === "/__staging/premium/restore") return stagingPremiumTest(request, env, "restore");
     if (request.method === "POST" && pathname === "/premium/status") return premiumStatus(request, env);
     if (request.method === "POST" && pathname === "/session") return createSession(request, env);
