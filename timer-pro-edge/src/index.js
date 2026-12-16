@@ -160,7 +160,7 @@ export { createSessionCookie, verifySessionCookie, verifyFirebaseIdToken, hasPre
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const pathname = decodeURIComponent(url.pathname).replace(/\\/+$/, "").toLowerCase() || "/";
+    const pathname = decodeURIComponent(url.pathname).replace(/\/+$/, "").toLowerCase() || "/";
     if (request.method === "GET" && pathname === "/health") return json({ service: "timer-pro-edge-staging", status: "ok" });
     if (request.method === "GET" && pathname === "/public-config") {
       const required = ["FIREBASE_WEB_API_KEY", "FIREBASE_AUTH_DOMAIN", "FIREBASE_DATABASE_URL", "FIREBASE_PROJECT_ID", "FIREBASE_APP_ID"];
