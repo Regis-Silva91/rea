@@ -1,36 +1,33 @@
-name: Timer Pro Edge Gateway - staging deploy
+name: Timer Pro Edge Gateway - tests
 
 on:
-  workflow_dispatch:
+  push:
+    branches:
+      - timer-pro-launch-prep
+    paths:
+      - "timer-pro-edge/**"
+      - ".github/workflows/timer-pro-edge-staging-deploy.yml"
+  pull_request:
+    paths:
+      - "timer-pro-edge/**"
+      - ".github/workflows/timer-pro-edge-staging-deploy.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: timer-pro-edge-staging-deploy
-  cancel-in-progress: false
+  group: timer-pro-edge-tests
+  cancel-in-progress: true
 
 jobs:
-  test-and-deploy:
+  test:
     runs-on: ubuntu-latest
-    environment: timer-pro-gateway-staging
     steps:
       - name: Checkout staging branch
         uses: actions/checkout@v4
-        with:
-          ref: timer-pro-launch-prep
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-
       - name: Run gateway tests
         run: npm test --prefix timer-pro-edge
-
-      - name: Deploy gateway and bundled site assets to Cloudflare staging
-        if: success()
-        run: npx --yes wrangler@4 deploy --config timer-pro-edge/wrangler.toml
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
