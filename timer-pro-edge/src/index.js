@@ -149,7 +149,7 @@ async function premiumStatus(request, env) {
   const url = new URL(request.url);
   if (request.headers.get("origin") !== url.origin) return json({ error: "invalid_origin" }, 403);
   const authorization = request.headers.get("authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return json({ error: "missing_firebase_token" }, 401);
   try {
     const idToken = match[1].trim();
