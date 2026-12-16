@@ -163,7 +163,7 @@ async function stagingTestAccess(request, env) {
   const url = new URL(request.url);
   if (request.headers.get("origin") !== url.origin) return json({ error: "invalid_origin" }, 403);
   if (!env.STAGING_TEST_EMAIL) return json({ allowed: false });
-  const match = (request.headers.get("authorization") || "").match(/^Bearer\\s+(.+)$/i);
+  const match = (request.headers.get("authorization") || "").match(/^Bearer\s+(.+)$/i);
   if (!match) return json({ allowed: false });
   try {
     const user = await verifyFirebaseIdToken(match[1].trim(), env);
@@ -309,7 +309,8 @@ export default {
       return serveAsset(new Request(assetUrl, { method: "GET", headers: request.headers }), env);
     }
     if (request.method === "GET" && pathname === "/conta.html") return serveAsset(request, env);
-    if (request.method === "POST" && pathname === "/__staging/premium/test-access") return stagingTestAccess(request, env);\n    if (request.method === "POST" && pathname === "/__staging/premium/grant") return stagingPremiumTest(request, env, "grant");
+    if (request.method === "POST" && pathname === "/__staging/premium/test-access") return stagingTestAccess(request, env);
+    if (request.method === "POST" && pathname === "/__staging/premium/grant") return stagingPremiumTest(request, env, "grant");
     if (request.method === "POST" && pathname === "/__staging/premium/restore") return stagingPremiumTest(request, env, "restore");
     if (request.method === "POST" && pathname === "/premium/status") return premiumStatus(request, env);
     if (request.method === "POST" && pathname === "/session") return createSession(request, env);
