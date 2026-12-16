@@ -120,6 +120,8 @@ A interface continua sendo HTML/JavaScript estático servido pelo GitHub Pages. 
 Para cumprir a política comercial Opção A de forma robusta, o app precisa deixar de ser servido como conteúdo público diretamente acessível e passar por uma camada de servidor/edge que valide a identidade Firebase e o entitlement antes de entregar os recursos do aplicativo. Também é necessário impedir o acesso direto à origem pública antiga. Isso exige mudança de hospedagem/roteamento e validação em staging; não pode ser resolvido apenas escondendo elementos da página.
 
 ### Estado operacional nesta auditoria
+
+- Correção adicional no Worker: uma nova compra após reembolso/chargeback agora inicia imediatamente quando o entitlement anterior está inativo, em vez de herdar uma data de vencimento futura do ciclo revogado. Código no commit `4f5b844a8a467d78fa339d8447ea8642aea9cd20`; teste de regressão no commit `4f29571b6e278b4afcbcda7cba68c58eb45be378`. A execução automatizada dessa alteração ainda precisa ser confirmada no GitHub Actions.
 - GitHub: acesso disponível; testes do Worker e checks isolados passaram no commit de testes citado acima.
 - Cloudflare: não há conexão administrativa disponível nesta sessão para ler secrets/variables, confirmar KV e versão ativa, ou publicar uma implantação.
 - Firebase: não há conexão administrativa disponível nesta sessão para inspecionar Authentication e regras efetivamente publicadas.
