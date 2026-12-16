@@ -24,4 +24,4 @@ FIREBASE_MESSAGING_SENDER_ID = "1003983842714"
 
 # Deployment is blocked until this secret is created in the Cloudflare Worker.
 [secrets]
-required = ["SESSION_SECRET", "FIREBASE_STAGING_SERVICE_ACCOUNT_JSON"]
+required = ["SESSION_SECRET"]
