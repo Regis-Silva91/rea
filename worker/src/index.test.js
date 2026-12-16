@@ -132,7 +132,7 @@ test("integração simulada: compra mensal aprovada localiza a conta e grava ent
   const url=String(input);calls.push({url,method:init.method||"GET"});
   if(url.includes("oauth2.googleapis.com/token"))return{ok:true,json:async()=>({access_token:"mock-firebase-token"})};
   if(url.includes("/checkoutIntents.json"))return{ok:true,json:async()=>({"uid-teste-123":{email:"comprador@example.com"}})};
-  if(url.includes("/entitlements/uid-teste-123.json")&&(init.method||"GET")==="GET")return{ok:true,json:async()=>null};
+  if(url.includes("/entitlements/uid-teste-123.json")&&(init.method||"GET")==="GET")return{ok:true,headers:{get(name){return name.toLowerCase()==="etag"?"\"etag-v1\"":null;}},json:async()=>null};
   if(url.includes("/entitlements/uid-teste-123.json")&&init.method==="PUT"){
    const value=JSON.parse(init.body);writes.push(value);
    return{ok:true,json:async()=>value};
@@ -260,7 +260,7 @@ async function assertCaktoRevocationIntegration(event,status){
   const url=String(input);
   if(url.includes("oauth2.googleapis.com/token"))return{ok:true,json:async()=>({access_token:"mock-firebase-token"})};
   if(url.includes("/checkoutIntents.json"))return{ok:true,json:async()=>({"uid-teste-123":{email:"comprador@example.com"}})};
-  if(url.includes("/entitlements/uid-teste-123.json")&&(init.method||"GET")==="GET")return{ok:true,json:async()=>oldEntitlement};
+  if(url.includes("/entitlements/uid-teste-123.json")&&(init.method||"GET")==="GET")return{ok:true,headers:{get(name){return name.toLowerCase()==="etag"?"\"etag-v1\"":null;}},json:async()=>oldEntitlement};
   if(url.includes("/entitlements/uid-teste-123.json")&&init.method==="PUT"){
    const value=JSON.parse(init.body);writes.push(value);
    return{ok:true,json:async()=>value};
