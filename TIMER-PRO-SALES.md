@@ -146,9 +146,9 @@ Foi criada a pasta `timer-pro-edge/` com um Worker Cloudflare separado do webhoo
 
 ### Testes automatizados
 
-- Adicionados sete testes do gateway: bloqueio sem sessão, rejeição de origem externa, criação de sessão após validação Firebase/Premium, cookie HttpOnly/Secure criptografado, bloqueio de arquivos após revogação, rejeição de sessão expirada/adulterada e revalidação periódica.
+- Adicionados oito testes do gateway: bloqueio sem sessão, rejeição de origem externa, criação de sessão após validação Firebase/Premium, cookie HttpOnly/Secure criptografado, bloqueio de arquivos após revogação, rejeição de sessão expirada/adulterada e revalidação periódica.
 - O workflow `.github/workflows/timer-pro-check.yml` agora também verifica a sintaxe dos arquivos do site protegido e executa os testes do gateway.
-- GitHub Actions #82, commit `9dcb619cd8923a658ea637a9fcc52ccbf08f20ba`: **Success**. Os 34 testes do Worker de webhook e os 7 testes do gateway passaram; as verificações de sintaxe e regras também passaram.
+- GitHub Actions #83, commit `276c99aa8c539588496b9312fdbbff932924d1ee`: **Success**. Os 34 testes do Worker de webhook e os 8 testes do gateway passaram; as verificações de sintaxe e regras também passaram.
 
 ### O que ainda não foi feito
 
