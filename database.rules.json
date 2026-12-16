@@ -2,8 +2,8 @@
   "rules": {
     "timerRooms": {
       "$room": {
-        ".read": "$room.matches(/^[a-f0-9]{64}$/)",
-        ".write": "$room.matches(/^[a-f0-9]{64}$/)",
+        ".read": "auth != null && auth.token.email_verified === true && root.child('entitlements').child(auth.uid).child('active').val() === true && root.child('entitlements').child(auth.uid).child('expiresAt').val() > now && $room.matches(/^[a-f0-9]{64}$/)",
+        ".write": "auth != null && auth.token.email_verified === true && root.child('entitlements').child(auth.uid).child('active').val() === true && root.child('entitlements').child(auth.uid).child('expiresAt').val() > now && $room.matches(/^[a-f0-9]{64}$/)",
         ".validate": "newData.hasChildren(['state', 'updatedAt'])",
         "state": {
           ".validate": "newData.hasChildren(['seconds', 'total', 'running', 'deadline', 'message', 'normal', 'alert', 'alertMinutes', 'alertFired', 'session', 'speakerName'])",
