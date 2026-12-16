@@ -81,7 +81,7 @@ async function findIntent(e,t,email){
   return r.json();
 }
 async function readEntitlementWithEtag(e,t,path){
-  const url=e.FIREBASE_DATABASE_URL.replace(/\\/$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t);
+  const url=e.FIREBASE_DATABASE_URL.replace(/\/+$/,"")+"/"+path+".json?access_token="+encodeURIComponent(t);
   const r=await fetch(url,{headers:{"X-Firebase-ETag":"true"}});
   if(!r.ok)throw Error("Firebase entitlement read failed: "+r.status);
   const etag=r.headers.get("ETag");
